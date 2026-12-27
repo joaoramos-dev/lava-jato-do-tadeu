@@ -10,6 +10,8 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+/* Tela em que o carro 3D fica preso enquanto a página rola. */
+@custom-variant palco (@media (min-width: 64rem) and (min-height: 40rem) and (prefers-reduced-motion: no-preference));
 
 /*
  * Design system definition.
@@ -127,6 +129,10 @@
 
   html {
     scroll-behavior: smooth;
+  }
+  /* Com o Lenis ligado, é ele quem suaviza. */
+  html.lenis {
+    scroll-behavior: auto;
   }
 
   body {

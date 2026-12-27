@@ -1,9 +1,3 @@
-import haval from "@/assets/haval.png.asset.json";
-import porsche from "@/assets/porsche-macan.png.asset.json";
-import triton from "@/assets/mitsubishi-triton.png.asset.json";
-import bmw from "@/assets/bmw-serie3.png.asset.json";
-import yamaha from "@/assets/yamaha-moto.png.asset.json";
-
 export const PHONE_DISPLAY = "(21) 97323-3825";
 export const WHATSAPP = (msg = "Olá! Gostaria de agendar um serviço no Lava Jato do Tadeu.") =>
   `https://wa.me/5521973233825?text=${encodeURIComponent(msg)}`;
@@ -51,12 +45,13 @@ export const REVIEWS = [
   },
 ];
 
+/** Fotos enviadas pela loja, em public/fotos. */
 export const PHOTOS = {
-  haval: haval.url,
-  porsche: porsche.url,
-  triton: triton.url,
-  bmw: bmw.url,
-  yamaha: yamaha.url,
+  porsche: "porsche-macan",
+  bmw: "bmw-serie3",
+  haval: "haval",
+  triton: "mitsubishi-triton",
+  yamaha: "yamaha-moto",
 };
 
 export const PHOTO_NAMES: Record<keyof typeof PHOTOS, string> = {

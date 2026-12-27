@@ -11,11 +11,13 @@ import {
   SITE_URL,
   WHATSAPP,
 } from "@/components/site/data";
+import { FaixaInfinita } from "@/components/site/FaixaInfinita";
 import { Foto } from "@/components/site/Foto";
 import { LavaCarro } from "@/components/site/LavaCarro";
 import { MapLink } from "@/components/site/MapLink";
 import { Marca } from "@/components/site/Marca";
 import { Patio } from "@/components/site/Patio";
+import { ScrollFX } from "@/components/site/ScrollFX";
 import { usePedido } from "@/hooks/use-pedido";
 
 const TITULO = "Lava Jato do Tadeu: lavagem de carros e motos em Teresópolis";
@@ -112,21 +114,16 @@ function Fotos() {
       <h2 id="fotos" className="px-page mb-8 text-[clamp(2.125rem,5vw,4.625rem)]">
         Já estacionaram aqui
       </h2>
-      <div
-        tabIndex={0}
-        role="group"
-        aria-label="Fotos de trabalhos, role para o lado"
-        className="bg-asphalt-grain flex snap-x overflow-x-auto md:grid md:grid-cols-5 md:px-[clamp(1rem,4vw,4rem)]"
-      >
+      <FaixaInfinita rotulo="Fotos de veículos atendidos">
         {(["porsche", "bmw", "haval", "triton", "yamaha"] as const).map((f) => (
-          <div
-            key={f}
-            className="w-[72vw] shrink-0 snap-center border-l-6 border-white px-3.5 py-6 last:border-r-6 md:w-auto"
-          >
-            <Foto qual={f} className="h-[24rem] w-full rounded-lg md:h-[clamp(20rem,36vw,34rem)]" />
+          <div key={f} className="shrink-0 border-l-6 border-white bg-asphalt-grain px-3.5 py-6">
+            <Foto
+              qual={f}
+              className="aspect-[4/5] h-auto w-[66vw] rounded-lg md:w-[clamp(18rem,27vw,27rem)]"
+            />
           </div>
         ))}
-      </div>
+      </FaixaInfinita>
     </section>
   );
 }
@@ -192,6 +189,7 @@ function Index() {
   const pedido = usePedido(Route.useLoaderData().agora);
   return (
     <>
+      <ScrollFX />
       <main>
         <Topo loja={pedido.loja} />
         <Patio pedido={pedido} />
