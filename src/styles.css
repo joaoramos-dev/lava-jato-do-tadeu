@@ -62,10 +62,12 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
-  --color-light: var(--light);
-  --color-light-foreground: var(--light-foreground);
-  --font-display: "Archivo", sans-serif;
-  --font-sans: "Manrope", sans-serif;
+  --color-primary-strong: var(--primary-strong);
+  --color-asphalt: var(--asphalt);
+  --color-sky: var(--sky);
+  --color-sea: var(--sea);
+  --color-open: var(--open);
+  --font-sans: "Gabarito", sans-serif;
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -77,30 +79,45 @@
 }
 
 :root {
-  --radius: 0.25rem;
-  --background: oklch(0.14 0.005 260);
-  --foreground: oklch(0.97 0 0);
-  --card: oklch(0.19 0.006 260);
-  --card-foreground: oklch(0.97 0 0);
-  --popover: oklch(0.19 0.006 260);
-  --popover-foreground: oklch(0.97 0 0);
-  --primary: oklch(0.58 0.23 27);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.24 0.006 260);
-  --secondary-foreground: oklch(0.97 0 0);
-  --muted: oklch(0.22 0.006 260);
-  --muted-foreground: oklch(0.7 0.01 260);
-  --accent: oklch(0.58 0.23 27);
-  --accent-foreground: oklch(0.99 0 0);
-  --destructive: oklch(0.6 0.22 27);
-  --destructive-foreground: oklch(0.99 0 0);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.58 0.23 27);
-  --light: oklch(0.97 0.003 260);
-  --light-foreground: oklch(0.16 0.005 260);
-  --chart-1: oklch(0.58 0.23 27); --chart-2: oklch(0.7 0.01 260); --chart-3: oklch(0.4 0.01 260); --chart-4: oklch(0.8 0.1 60); --chart-5: oklch(0.5 0.1 200);
-  --sidebar: oklch(0.19 0.006 260); --sidebar-foreground: oklch(0.97 0 0); --sidebar-primary: oklch(0.58 0.23 27); --sidebar-primary-foreground: oklch(0.99 0 0); --sidebar-accent: oklch(0.24 0.006 260); --sidebar-accent-foreground: oklch(0.97 0 0); --sidebar-border: oklch(1 0 0 / 10%); --sidebar-ring: oklch(0.58 0.23 27);
+  --radius: 0.875rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.235 0.012 264);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.235 0.012 264);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.235 0.012 264);
+  --primary: oklch(0.576 0.227 27.1);
+  --primary-strong: oklch(0.497 0.196 27.2);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.951 0.005 248);
+  --secondary-foreground: oklch(0.235 0.012 264);
+  --muted: oklch(0.951 0.005 248);
+  --muted-foreground: oklch(0.42 0.018 261);
+  --accent: oklch(0.91 0.009 248);
+  --accent-foreground: oklch(0.235 0.012 264);
+  --destructive: oklch(0.497 0.196 27.2);
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.91 0.009 248);
+  --input: oklch(0.8 0.012 248);
+  --ring: oklch(0.333 0.068 240);
+  /* Pátio: asfalto e faixas. Céu: a área onde se lava o carro. */
+  --asphalt: oklch(0.419 0.018 261);
+  --sky: oklch(0.867 0.063 229.5);
+  --sea: oklch(0.333 0.068 240);
+  --open: oklch(0.612 0.158 150);
+  --chart-1: oklch(0.576 0.227 27.1);
+  --chart-2: oklch(0.419 0.018 261);
+  --chart-3: oklch(0.867 0.063 229.5);
+  --chart-4: oklch(0.333 0.068 240);
+  --chart-5: oklch(0.612 0.158 150);
+  --sidebar: oklch(0.951 0.005 248);
+  --sidebar-foreground: oklch(0.235 0.012 264);
+  --sidebar-primary: oklch(0.576 0.227 27.1);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.91 0.009 248);
+  --sidebar-accent-foreground: oklch(0.235 0.012 264);
+  --sidebar-border: oklch(0.91 0.009 248);
+  --sidebar-ring: oklch(0.333 0.068 240);
 }
 
 @layer base {
@@ -108,39 +125,67 @@
     border-color: var(--color-border);
   }
 
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-size: 1.125rem;
+    line-height: 1.5;
+  }
+
+  h1,
+  h2 {
+    font-weight: 800;
+    line-height: 1.02;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background: oklch(0.91 0.05 20);
+    color: oklch(0.3 0.12 27);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-ring);
+    outline-offset: 3px;
   }
 }
 
-html.lenis, html.lenis body { height: auto; }
-.lenis.lenis-stopped { overflow: hidden; }
-@media (prefers-reduced-motion: no-preference) { html:not(.lenis) { scroll-behavior: smooth; } }
-body { font-family: var(--font-sans); }
-.font-display { font-family: var(--font-display); }
-@utility speed-lines {
-  background-image: repeating-linear-gradient(115deg, transparent 0 22px, color-mix(in oklab, var(--primary) 18%, transparent) 22px 24px);
+/* Margem lateral única da página. */
+@utility px-page {
+  padding-inline: clamp(1rem, 4vw, 4rem);
+}
+@utility py-section {
+  padding-block: clamp(4rem, 9vw, 8rem);
+}
+@utility bg-asphalt-grain {
+  background: var(--asphalt) radial-gradient(oklch(1 0 0 / 7%) 1px, transparent 1.5px) 0 0 / 7px 7px;
+}
+@utility link-line {
+  display: inline-block;
+  padding-block: 0.4rem;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
 }
 
-/* Cinematic framing uses the same semantic palette as the rest of the site. */
-section[id] { scroll-margin-top: 80px; }
-.cinema-hero { height: 92svh; min-height: 700px; max-height: 1100px; }
-.hero-photo { object-position: 65% 58%; }
-.cinema-grade { background: linear-gradient(90deg, color-mix(in oklab, var(--background) 92%, transparent), color-mix(in oklab, var(--background) 45%, transparent) 48%, transparent 80%), linear-gradient(0deg, color-mix(in oklab, var(--background) 85%, transparent), transparent 55%, color-mix(in oklab, var(--background) 40%, transparent)); }
-.finish-stage { height: 85svh; min-height: 600px; max-height: 1050px; }
-.finish-photo { object-position: center 58%; }
-.scene-grade { background: linear-gradient(90deg, color-mix(in oklab, var(--background) 85%, transparent), transparent 80%), linear-gradient(0deg, color-mix(in oklab, var(--background) 75%, transparent), transparent 70%); }
-body { letter-spacing: 0; }
-@media (max-width: 767px) {
-  .cinema-hero { height: 90svh; min-height: 660px; }
-  .hero-photo { object-position: 63% center; }
-  .cinema-grade { background: linear-gradient(0deg, var(--background), color-mix(in oklab, var(--background) 65%, transparent) 45%, color-mix(in oklab, var(--background) 15%, transparent) 85%); }
-  .finish-stage { height: 80svh; min-height: 600px; }
-}
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
-
-/* WebGL (OGL) pronto: esconde as fotos de fallback sob o shader */
-.gl-ready > .hero-photo, .gl-ready > .finish-photo { visibility: hidden; }
