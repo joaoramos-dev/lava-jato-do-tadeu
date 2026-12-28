@@ -33,8 +33,10 @@ export function useRolagem(raiz: RefObject<HTMLElement | null>, passeio: Passeio
         const paradas = gsap.utils.toArray<HTMLElement>("[data-parada]");
         paradas.forEach((el, i) => {
           const ultima = i === paradas.length - 1;
+          // A altura do que fica preso, e não a da janela: ela muda com a barra do navegador.
+          const preso = el.firstElementChild as HTMLElement;
           const medir = (st: { progress: number }) => {
-            const tela = window.innerHeight;
+            const tela = preso.offsetHeight;
             const presa = Math.max(1, el.offsetHeight - tela);
             const andou = st.progress * el.offsetHeight;
             passeio.rolar(

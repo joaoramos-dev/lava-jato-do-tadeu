@@ -66,7 +66,7 @@ components:
 
 **Creative North Star: "A visita"**
 
-O site é a loja. A cena ocupa a tela inteira e o texto fica embaixo, sobre o chão escuro. Quem rola anda pela loja; quem arrasta usa a ferramenta.
+O site é a loja. A cena ocupa a tela inteira e o texto fica embaixo, sobre o chão escuro. Quem rola anda pela loja e faz a ferramenta trabalhar; com mouse, também dá para arrastar.
 
 As cores, a letra e o corte dos botões vêm da loja de verdade: parede preta, faixa vermelha em ângulo, LED branco em zigue-zague, letra gorda inclinada da placa.
 
@@ -141,7 +141,7 @@ Dias e veículo são botões de opção de verdade, placa clara que fica vermelh
 
 ### A linha (assinatura)
 
-Em todo serviço, a cena divide antes e depois e a ferramenta anda sobre a divisão, com a rolagem ou com o dedo. No teclado, uma régua aparece ao receber foco.
+Em todo serviço, a cena divide antes e depois e a ferramenta anda sobre a divisão, com a rolagem. No toque é só a rolagem, sem arraste nem dica; com mouse, a ferramenta também se arrasta. No teclado, uma régua aparece ao receber foco.
 
 ## Do's and Don'ts
 

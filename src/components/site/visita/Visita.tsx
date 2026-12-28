@@ -28,6 +28,9 @@ const CORES = [
   { nome: "Vermelho", cor: "#8f0a0d", metal: 0 },
 ];
 
+/** No toque a rolagem conduz a ferramenta sozinha; arrastar é para quem usa mouse. */
+const soRola = () => window.matchMedia("(pointer: coarse)").matches;
+
 /** Quadro parado da parada: aparece até o 3D ficar pronto e fica quando não há 3D. */
 function Quadro({ parada }: { parada: Parada }) {
   const n = String(indice(parada) + 1).padStart(2, "0");
@@ -147,9 +150,9 @@ function Servico({
     <Trecho
       parada={id}
       altura={2.5}
-      className="cursor-ew-resize touch-pan-y select-none"
+      className="pointer-fine:cursor-ew-resize pointer-fine:touch-pan-y pointer-fine:select-none"
       onPointerDown={(e) => {
-        if (e.button !== 0 || (e.target as Element).closest("button, a, input")) return;
+        if (soRola() || e.button !== 0 || (e.target as Element).closest("button, a, input")) return;
         pegou.current = true;
         e.currentTarget.setPointerCapture(e.pointerId);
         doPonteiro(e);
@@ -166,8 +169,8 @@ function Servico({
           <p className="texto">{servico.desc}</p>
         </div>
         <div className="flex shrink-0 flex-col gap-3 md:items-end">
-          <label className="dica relative flex items-center gap-3 font-semibold">
-            {DICAS[id]}
+          <label className="dica relative flex items-center gap-3 font-semibold pointer-coarse:absolute pointer-coarse:inset-x-4 pointer-coarse:top-0">
+            <span className="pointer-coarse:sr-only">{DICAS[id]}</span>
             <input
               type="range"
               min={0}
