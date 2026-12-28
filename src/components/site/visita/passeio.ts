@@ -31,7 +31,7 @@ export function criarPasseio() {
   return {
     alvo: alvo as Momento,
     /** cor da pintura, em hexadecimal, e se ela é metálica */
-    pintura: { cor: "#0b2a72", metal: 0 },
+    pintura: { cor: "#0e2f6b", metal: 0.4 },
     /** de onde a onde a ferramenta anda na tela, em fração da largura; a cena preenche */
     trilho: [0.2, 0.8] as [number, number],
     /** `preso`: quanto da parada já rolou; `caminho`: quanto do trajeto até a próxima. */

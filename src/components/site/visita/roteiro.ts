@@ -39,7 +39,7 @@ export type Camera = {
 
 export const CAMERAS: Record<Parada, Camera> = {
   chegada: {
-    luz: [-1.6, 2.4, 1.2, 5],
+    luz: [-1.6, 2.4, 1.2, 3],
     de: [-0.13, 1.18, -0.36],
     para: [6.6, 1.62, 0],
     lente: 19,
@@ -271,6 +271,11 @@ export function estado({ lugar, feito }: Momento) {
     graxa: mot.entra > 0.3 ? mot.corte : -LONGE,
     macro: suave(0.5, 1, vit.entra) * (1 - suave(0, 0.5, vit.sai)),
     banco: int.corte,
+    /** a terra cai com o carro parado; a água da lavagem a leva embora e seca depois */
+    chao: {
+      terra: suave(0.6, 0.95, lugar) * (1 - suave(0.35, 0.9, lav.entra)),
+      agua: suave(1.75, 2, lugar) * (1 - suave(3.3, 4, lugar)),
+    },
     capo: suave(0.35, 1, mot.entra) * (1 - suave(0, 0.4, mot.sai)),
   };
 }

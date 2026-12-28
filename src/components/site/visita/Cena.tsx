@@ -4,10 +4,8 @@ import {
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
-  CatmullRomCurve3,
   Color,
   CustomToneMapping,
-  CylinderGeometry,
   type DirectionalLight,
   DoubleSide,
   FileLoader,
@@ -32,34 +30,37 @@ import {
   SRGBColorSpace,
   type Texture,
   TextureLoader,
-  TorusGeometry,
-  TubeGeometry,
   Vector3,
 } from "three";
-import carroUrl from "@/assets/visita/carro.glb?url";
+import carroUrl from "@/assets/visita/carro.bin?url";
 import gotasUrl from "@/assets/visita/gotas.bin?url";
-import lojaUrl from "@/assets/visita/loja.glb?url";
+import lojaUrl from "@/assets/visita/loja.bin?url";
 import luzLojaUrl from "@/assets/visita/luz-loja.webp?url";
 import luzPisoUrl from "@/assets/visita/luz-piso.webp?url";
-import pecasUrl from "@/assets/visita/pecas.glb?url";
+import pecasUrl from "@/assets/visita/pecas.bin?url";
 import placaUrl from "@/assets/visita/placa.webp?url";
 import ruaUrl from "@/assets/visita/rua.webp?url";
 import { DOBRADICA, useMalhas } from "./carro";
 import {
   type Controles,
   criarAcrilico,
+  criarCaldo,
   criarControles,
   criarEspuma,
   criarGota,
   criarJato,
   criarLeque,
+  criarLogo,
   criarLoja,
+  criarLuzes,
   criarMotor,
   criarPano,
   criarPeca,
   criarPiso,
   criarSombra,
+  criarTela,
   criarTubos,
+  ehPeca,
 } from "./materiais";
 import type { Passeio } from "./passeio";
 import { estado, ferramenta, linha, olhar, PARADAS, suave } from "./roteiro";
@@ -88,13 +89,17 @@ function Loja({ controles }: { controles: Controles }) {
     luzLoja.flipY = luzPiso.flipY = placa.flipY = false;
     placa.anisotropy = 8;
     const g = new Group();
-    const poe = (nome: string, m: Mesh["material"]) => {
+    // O carro é desenhado antes: o que ele tapa da loja nem chega a ser calculado.
+    const poe = (nome: string, m: Mesh["material"], ordem: number) => {
       const malha = malhas.get(nome);
-      if (malha) g.add(new Mesh(malha, m));
+      if (!malha) return;
+      const peca = new Mesh(malha, m);
+      peca.renderOrder = ordem;
+      g.add(peca);
     };
-    poe("loja", criarLoja(luzLoja, controles));
-    poe("piso", criarPiso(luzPiso, controles));
-    poe("tubos", criarTubos());
+    poe("loja", criarLoja(luzLoja, controles), 2);
+    poe("piso", criarPiso(luzPiso, controles), 3);
+    poe("tubos", criarTubos(), 1);
     poe(
       "letreiro",
       new MeshStandardMaterial({
@@ -105,6 +110,7 @@ function Loja({ controles }: { controles: Controles }) {
         emissiveIntensity: 0.42,
         side: DoubleSide,
       }),
+      1,
     );
     const fundo = new Mesh(
       new PlaneGeometry(29, 11.6),
@@ -112,6 +118,7 @@ function Loja({ controles }: { controles: Controles }) {
     );
     fundo.position.set(-15.5, 2.35, 0);
     fundo.rotation.y = Math.PI / 2;
+    fundo.renderOrder = 4;
     g.add(fundo);
     return g;
   }, [malhas, luzLoja, luzPiso, placa, rua, controles]);
@@ -157,46 +164,19 @@ function useFerramentas(controles: Controles) {
       peca("motor", criarMotor(false, controles)),
       peca("motormetal", criarMotor(true, controles)),
     );
+    // A espuma tapa o carro inteiro: também vem antes dele.
     const espuma = grupo(peca("espuma", criarEspuma(controles)));
-    const politriz = grupo(
-      ...(["corpo", "detalhe", "boina", "aco"] as const).map((k) =>
-        peca(`politriz_${k}`, criarPeca(k, controles)),
-      ),
-    );
-    const pano = grupo(peca("pano_micro", criarPano(controles)));
+    for (const m of espuma.children) m.renderOrder = -5;
+    const ferro = criarPeca("ferramenta", controles);
+    const politriz = grupo(peca("politriz", ferro));
+    const pano = grupo(peca("pano", criarPano(controles)));
     const extratora = grupo(
-      peca("extratora_acril", criarAcrilico()),
-      peca("extratora_corpo", criarPeca("corpo", controles)),
-      new Mesh(
-        new TubeGeometry(
-          new CatmullRomCurve3(
-            [
-              [0.36, 0.455, 0.093],
-              [0.5, 0.56, 0.16],
-              [0.74, 0.6, 0.3],
-              [1.1, 0.35, 0.4],
-            ].map(([x, y, z]) => new Vector3(x, y, z)),
-          ),
-          40,
-          0.02,
-          14,
-        ),
-        criarPeca("corpo", controles),
-      ),
+      peca("caldo", criarCaldo(controles)),
+      peca("acrilico", criarAcrilico()),
+      peca("extratora", ferro),
     );
-
     // Lança: o bico fica na origem e o cano segue para trás.
-    const aco = criarPeca("aco", controles);
-    const cano = new Mesh(new CylinderGeometry(0.011, 0.011, 2.2, 16).translate(0, 1.16, 0), aco);
-    const cabo = new Mesh(
-      new CylinderGeometry(0.022, 0.02, 1.4, 20).translate(0, 1.5, 0),
-      criarPeca("corpo", controles),
-    );
-    const bico = new Mesh(
-      new CylinderGeometry(0.018, 0.012, 0.07, 16).translate(0, 0.035, 0),
-      criarPeca("detalhe", controles),
-    );
-    const lanca = grupo(cano, cabo, bico);
+    const lanca = grupo(peca("lanca", ferro));
 
     const graos = 1600;
     const g = new BufferGeometry();
@@ -415,6 +395,8 @@ function Visita({ passeio, aoFicarPronto }: CenaProps) {
   const { gl, scene, camera, size, invalidate, setDpr } = useThree();
   const controles = useMemo(criarControles, []);
   const malhas = useMalhas(carroUrl);
+  const placa = useLoader(TextureLoader, placaUrl);
+  const rua = useLoader(TextureLoader, ruaUrl);
   const ferramentas = useRef<(v: Quadro) => void>(() => {});
   const carro = useRef<Group>(null);
   const luz = useRef<DirectionalLight>(null);
@@ -429,21 +411,23 @@ function Visita({ passeio, aoFicarPronto }: CenaProps) {
 
   const { pecas, toque, sombra } = useMemo(() => {
     const lista: Record<string, Mesh> = {};
-    for (const [nome, g] of malhas)
-      if (nome !== "toque") {
-        const m = new Mesh(g, criarPeca(nome, controles));
-        if (nome === "capo") m.position.set(DOBRADICA.x, DOBRADICA.y, 0);
-        if (nome === "vidro") m.renderOrder = 2;
-        lista[nome] = m;
-      }
-    // O aro do volante fica a um palmo da câmera: redondo de verdade.
-    const aro = new Mesh(new TorusGeometry(0.175, 0.0185, 18, 96), criarPeca("corpo", controles));
-    aro.position.set(0.36, 0.95, -0.37);
-    aro.quaternion.setFromUnitVectors(
-      new Vector3(0, 0, 1),
-      new Vector3(-0.9, 0.4357, 0).normalize(),
-    );
-    lista["aro"] = aro;
+    for (const [nome, g] of malhas) {
+      const material = ehPeca(nome)
+        ? criarPeca(nome, controles)
+        : nome === "luzes"
+          ? criarLuzes(controles)
+          : nome === "logo"
+            ? criarLogo(placa, controles)
+            : nome === "tela"
+              ? criarTela(rua)
+              : undefined;
+      if (!material) continue;
+      const m = new Mesh(g, material);
+      if (nome === "capo") m.position.set(DOBRADICA.x, DOBRADICA.y, 0);
+      // A lataria tapa as peças de baixo: vem antes, para elas nem serem calculadas.
+      m.renderOrder = { capo: -3, pintura: -2, vidro: 2 }[nome] ?? 0;
+      lista[nome] = m;
+    }
     return {
       pecas: lista,
       toque: new Mesh(
@@ -452,7 +436,7 @@ function Visita({ passeio, aoFicarPronto }: CenaProps) {
       ),
       sombra: criarSombra(),
     };
-  }, [malhas, controles]);
+  }, [malhas, placa, rua, controles]);
 
   // Prepara os materiais que ainda não apareceram, para a rolagem não engasgar neles.
   const aoCarregar = useCallback(() => {
@@ -487,7 +471,7 @@ function Visita({ passeio, aoFicarPronto }: CenaProps) {
     }
 
     const e = estado(v);
-    controles.atualizar(e);
+    controles.atualizar(e, v.tempo);
     const cor = controles.u.uCor.value.set(passeio.pintura.cor);
     for (const nome of ["pintura", "capo"]) {
       const m = pecas[nome]?.material as MeshPhysicalMaterial | undefined;
@@ -496,12 +480,26 @@ function Visita({ passeio, aoFicarPronto }: CenaProps) {
       m.metalness = passeio.pintura.metal;
     }
     // Dentro do carro quase não entra luz da loja.
-    for (const nome of ["estofado", "plastico", "costura", "fresta", "aro"]) {
+    for (const nome of ["estofado", "cabine"]) {
       const m = pecas[nome]?.material as MeshStandardMaterial | undefined;
-      if (m) m.envMapIntensity = e.naChegada > 0.5 ? 0.22 : 1;
+      if (m) m.envMapIntensity = e.naChegada > 0.5 ? 0.24 : 1.5;
+      const p = pecas[nome];
+      if (!p) continue;
+      // De fora, a película dos vidros esconde a cabine: nem vale desenhar.
+      p.renderOrder = -4;
+      p.visible = e.dentro;
     }
     const vidro = pecas["vidro"];
-    if (vidro) vidro.renderOrder = e.dentro ? 6 : 2;
+    // Na limpeza do banco só se vê a cabine.
+    const soBanco = e.dentro && e.naChegada < 0.5;
+    for (const nome of ["fora", "luzes", "logo"]) {
+      const p = pecas[nome];
+      if (p) p.visible = !soBanco;
+    }
+    if (vidro) {
+      vidro.renderOrder = e.dentro ? 6 : 2;
+      (vidro.material as MeshStandardMaterial).opacity = e.dentro ? 0.9 : 1;
+    }
     if (pecas["capo"]) pecas["capo"].rotation.z = e.capo * 0.98;
     carro.current?.position.setX(e.carroX);
     carro.current?.rotation.set(0, e.giro, 0);

@@ -21,7 +21,7 @@ const DICAS: Record<Oficio, string> = {
 };
 
 const CORES = [
-  { nome: "Azul", cor: "#0b2a72", metal: 0 },
+  { nome: "Azul", cor: "#0e2f6b", metal: 0.4 },
   { nome: "Branco", cor: "#dcdcd8", metal: 0 },
   { nome: "Prata", cor: "#8b8f94", metal: 0.75 },
   { nome: "Preto", cor: "#0c0d0f", metal: 0 },

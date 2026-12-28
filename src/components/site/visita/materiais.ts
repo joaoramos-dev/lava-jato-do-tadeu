@@ -3,6 +3,7 @@ import {
   Color,
   Data3DTexture,
   DoubleSide,
+  FrontSide,
   LinearFilter,
   type Material,
   MeshBasicMaterial,
@@ -13,6 +14,7 @@ import {
   RepeatWrapping,
   ShaderChunk,
   ShaderMaterial,
+  SRGBColorSpace,
   type Texture,
   Vector2,
   Vector3,
@@ -98,12 +100,15 @@ export function criarControles() {
     uDentro: { value: 0 },
     uCor: { value: new Color() },
     uTempo: { value: 0 },
+    /** quanta água e quanta terra há no chão */
+    uChao: { value: new Vector2() },
     /** a câmera está a um palmo da pintura */
     uMacro: { value: 0 },
   };
   return {
     u,
-    atualizar(e: Estado) {
+    atualizar(e: Estado, tempo: number) {
+      u.uTempo.value = tempo;
       u.uPoeira.value = e.poeira;
       u.uEspuma.value.set(e.espuma.cobre, e.espuma.corte);
       u.uFerro.value.set(e.ferro.quanto, e.ferro.corte);
@@ -113,6 +118,7 @@ export function criarControles() {
       u.uGraxa.value = e.graxa;
       u.uBanco.value = e.banco;
       u.uMacro.value = e.macro;
+      u.uChao.value.set(e.chao.agua, e.chao.terra);
       u.uDentro.value = e.dentro ? 1 : 0;
     },
     soltar() {
@@ -126,13 +132,42 @@ export type Controles = ReturnType<typeof criarControles>;
 const COMUM = /* glsl */ `
 varying vec3 vP;
 varying vec3 vMundo;
+varying vec3 vN;
+varying vec2 vDado;
 uniform highp sampler3D uRuido;
 uniform sampler2D uRiscosMapa;
+uniform vec2 uChao;
 uniform float uPoeira, uMacro, uGraxa, uBanco, uDentro, uTempo;
 uniform vec2 uEspuma, uFerro, uCera, uGotas, uRiscos;
 uniform vec3 uCor;
 float ru(vec3 p){ return texture(uRuido, p / 32.).r; }
-float ac(float n){ return fract(sin(n * 78.233) * 43758.5453); }
+/** Quatro acasos de uma vez para a mesma semente, sem seno. */
+vec4 ac4(float n){
+  vec4 p = fract(n * vec4(.1031, .1030, .0973, .1099));
+  p += dot(p, p.wzxy + 33.33);
+  return fract((p.xxyz + p.yzzw) * p.zywx);
+}
+/** Pingos espalhados: um por casa de uma grade, cada um com o seu tamanho. */
+float pingos(vec3 p, float quantos){
+  vec3 casa = floor(p);
+  vec4 a = ac4(dot(casa, vec3(1., 57., 113.)) + 4096.);
+  if (a.x < 1. - quantos) return 0.;
+  float raio = .08 + .26 * a.y * a.y;
+  return smoothstep(raio, raio * .45, length(fract(p) - .5 - (a.yzw - .5) * .34));
+}
+/** 1 antes da linha, 0 depois; o ruído que quebra a borda só é lido em cima dela. */
+float ate(float d, float borda, float treme, vec3 p){
+  float faixa = borda + treme * .5;
+  if (abs(d) > faixa) return step(d, 0.);
+  return 1. - smoothstep(-borda, borda, d + (ru(p) - .5) * treme);
+}
+/** Inclina a normal conforme a altura muda de um ponto da tela para o vizinho. */
+vec3 relevo(vec3 n, float h){
+  vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), a = cross(dy, n), b = cross(n, dx);
+  float det = dot(dx, a);
+  vec3 g = sign(det) * (dFdx(h) * a + dFdy(h) * b);
+  return normalize(abs(det) * n - g);
+}
 // Reflexo com a profundidade certa: o raio bate nas paredes da loja, não no infinito.
 vec3 naLoja(vec3 r){
   const vec3 A = vec3(-6.4, -.02, -3.3), B = vec3(6.2, 3.46, 3.3);
@@ -151,7 +186,21 @@ const SEM_LUZ_DOBRADA = ShaderChunk.lights_fragment_maps.replace(
   "",
 );
 
+/** Cantos e encontros recebem menos luz do ambiente e refletem menos. */
+const OCLUSAO = /* glsl */ `
+float refleteOc = clamp(pow(clamp(dot(normal, normalize(vViewPosition)), 0., 1.) + oclusao, exp2(-16. * material.roughness - 1.)) - 1. + oclusao, 0., 1.);
+reflectedLight.indirectDiffuse *= oclusao;
+reflectedLight.indirectSpecular *= refleteOc;
+reflectedLight.directDiffuse *= mix(.25, 1., oclusao);
+reflectedLight.directSpecular *= oclusao;
+#ifdef USE_CLEARCOAT
+clearcoatSpecularIndirect *= smoothstep(0., .75, oclusao);
+clearcoatSpecularDirect *= oclusao;
+#endif`;
+
 type Vestir = {
+  /** a malha traz, por vértice, quanto da luz do ambiente chega ali e de que matéria ela é */
+  dado?: boolean;
   /** roda depois da cor: mexe em diffuseColor, fosco, aspereza e metal */
   cor?: string;
   normal?: string;
@@ -176,6 +225,7 @@ export function vestir<M extends MeshStandardMaterial>(
     gravada,
     inicio = "",
     vertice = "",
+    dado,
     chave,
   }: Vestir,
 ): M {
@@ -186,9 +236,22 @@ export function vestir<M extends MeshStandardMaterial>(
     s.vertexShader = s.vertexShader
       .replace(
         "#include <common>",
-        `#include <common>\nvarying vec3 vP;\nvarying vec3 vMundo;\n${inicio}`,
+        `#include <common>
+        varying vec3 vP;
+        varying vec3 vMundo;
+        varying vec3 vN;
+        varying vec2 vDado;
+        ${dado ? "attribute vec2 _dado;" : ""}
+        ${inicio}`,
       )
-      .replace("#include <begin_vertex>", `#include <begin_vertex>\nvP = ${noCarro};\n${vertice}`)
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        vP = ${noCarro};
+        vN = vec3(objectNormal.x, -objectNormal.z, objectNormal.y);
+        vDado = ${dado ? "_dado" : "vec2(1., 0.)"};
+        ${vertice}`,
+      )
       .replace(
         "#include <project_vertex>",
         `#include <project_vertex>
@@ -204,8 +267,9 @@ export function vestir<M extends MeshStandardMaterial>(
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
-        float fosco = 0., aspero = -1., nevoa = 0.;
+        float fosco = 0., aspero = -1., nevoa = 0., metal = -1., alto = 0., oclusao = vDado.x;
         vec3 q = vec3(vP.x, -vP.z, vP.y);
+        float ponto = length(fwidth(q)), tipo = floor(vDado.y * 8. + .5);
         ${cor}`,
       )
       .replace(
@@ -214,9 +278,13 @@ export function vestir<M extends MeshStandardMaterial>(
       )
       .replace(
         "#include <metalnessmap_fragment>",
-        "#include <metalnessmap_fragment>\nmetalnessFactor *= 1. - fosco;",
+        "#include <metalnessmap_fragment>\nif (metal >= 0.) metalnessFactor = metal;\nmetalnessFactor *= 1. - fosco;",
       )
-      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${normal}`)
+      .replace(
+        "#include <normal_fragment_maps>",
+        `#include <normal_fragment_maps>\n${normal}\nif (alto != 0.) normal = relevo(normal, alto);`,
+      )
+      .replace("#include <aomap_fragment>", OCLUSAO)
       .replace(
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 1. - fosco * .8;\n${brilho}`,
@@ -238,154 +306,308 @@ export function vestir<M extends MeshStandardMaterial>(
   return m;
 }
 
-/** Terra da estrada, até a linha da água. */
+/**
+ * Barro de estrada, até a linha da água: uma película seca em tudo, crostas grossas
+ * embaixo e atrás das rodas, respingos lançados por elas e escorridos de chuva.
+ */
 const POEIRA = /* glsl */ `
-if (!gl_FrontFacing || (uDentro > .5 && abs(q.y) < .74 && q.x < 1.2)) diffuseColor.rgb *= .4;
-else if (uPoeira > -5.) {
-  float sujo = 1. - smoothstep(-.03, .03, q.x - uPoeira + (ru(q * 14.) - .5) * .14);
-  float g = ru(q * 2.4) * .6 + ru(q * 5.3 + 7.) * .4;
-  float fino = ru(q * 41.) * .6 + ru(q * 97.) * .4;
-  float v = g * .75 + .55 * smoothstep(1.15, .15, q.z) + (ru(q * vec3(7., 7., 1.3) + 3.) - .5) * .5 + (fino - .5) * .4;
-  v = mix(.2, .96, smoothstep(.28, .8, v)) * sujo;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .145, .095) * (.75 + .5 * fino), v);
-  fosco = min(1., v * 1.6);
+if (gl_FrontFacing && !(uDentro > .5 && abs(q.y) < .74 && q.x < 1.2) && uPoeira > -5.) {
+  float sujo = ate(q.x - uPoeira, .03, .14, q * 14.);
+  if (sujo > 0.) {
+    float nuvem = ru(q * 2.1) * .6 + ru(q * 5.7 + 7.) * .4;
+    float grumo = ru(q * 23.), grao = ru(q * 74.), po = ru(q * 210.);
+    float escorre = ru(q * vec3(19., 19., 1.6) + 3.);
+    vec2 daRoda = vec2(length(q.xz - vec2(1.27, .315)), length(q.xz - vec2(-1.27, .315)));
+    // As rodas jogam barro para trás e para cima.
+    float lanca = max(smoothstep(1.05, .38, daRoda.x) * smoothstep(1.62, 1., q.x), smoothstep(1., .38, daRoda.y) * smoothstep(-.9, -1.5, q.x));
+    lanca *= smoothstep(1.05, .5, q.z) * step(.4, abs(q.y));
+    float baixo = smoothstep(.98, .24, q.z);
+    float crosta = smoothstep(.40, .66, nuvem * .62 + baixo * .5 + lanca * .42 + (grumo - .5) * .5 + (grao - .5) * .22 + (escorre - .5) * .22);
+    float perto = max(lanca, baixo * .55);
+    float salpico = max(pingos(q * 21., .25 + .7 * perto), pingos(q * 47. + 5., .2 + .75 * perto));
+    float pelicula = clamp(.62 + (nuvem - .5) * .9 + (escorre - .5) * .7 + (grao - .5) * .35 + .25 * baixo, .24, .95);
+    #ifdef LIMPADOR
+    vec2 a = vec2(q.y - .56, (q.z - .93) * 1.75), b = vec2(q.y + .10, (q.z - .93) * 1.75);
+    float varrido = q.x < .1 ? 0. : max(smoothstep(.672, .650, length(a)), smoothstep(.612, .590, length(b)));
+    pelicula *= 1. - .82 * varrido; crosta *= 1. - varrido; salpico *= 1. - .6 * varrido;
+    #endif
+    float grosso = max(crosta, salpico * .92);
+    float cobre = max(pelicula, grosso) * sujo;
+    vec3 seco = mix(vec3(.235, .172, .112), vec3(.33, .255, .175), po * .5 + nuvem * .5);
+    vec3 barro = mix(vec3(.072, .044, .024), vec3(.20, .135, .080), clamp(grumo * .7 + grao * .55 - .1, 0., 1.));
+    // A crosta fica mais clara na beira, onde secou primeiro.
+    barro = mix(barro, seco * .9, smoothstep(.95, .2, crosta) * .55);
+    barro *= mix(.62, 1.12, smoothstep(.25, .7, ru(q * 11. + 4.) * .5 + grumo * .5));
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(seco * .8, barro, grosso), cobre);
+    fosco = max(fosco, min(1., cobre * 1.7));
+    alto += sujo * (grosso * (.0035 + .0035 * grumo + .0016 * grao) + pelicula * .0003 * po);
+    oclusao *= mix(1., .72 + .28 * smoothstep(.2, .6, grumo * .6 + grao * .4), grosso * sujo);
+  }
+}`;
+
+/** Flocos de espuma que ainda escorrem logo atrás do jato. */
+const RESTO = /* glsl */ `
+if (uEspuma.x > 0. && uEspuma.y < 5. && uEspuma.y > -5.) {
+  float faz = q.x - uEspuma.y;
+  if (faz > -.05 && faz < .75) {
+    float floco = ru(q * vec3(17., 17., 4.) + vec3(0., 0., uTempo * .5)) * .5 + ru(q * vec3(43., 43., 14.) + vec3(0., 0., uTempo)) * .3 + ru(q * 110.) * .2;
+    float v = smoothstep(.0, .16, floco - mix(.40, .70, smoothstep(-.02, .6, faz)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.72, .745, .77), v * .92);
+    fosco = max(fosco, v);
+    alto += v * .003;
+  }
 }`;
 
 /** O removedor reage com o ferro grudado, fica roxo e escorre. Depois é enxaguado. */
 const FERRO = /* glsl */ `
 if (uFerro.x > 0.) {
-  float resta = 1. - smoothstep(-.02, .02, q.x - uFerro.y + (ru(q * 11.) - .5) * .1);
+  float resta = ate(q.x - uFerro.y, .02, .1, q * 11.);
   float roxo = 0.;
+  if (resta > 0.) {
+  float treme = ru(vec3(q.x * 3., 0., q.z * 9.)) - .5;
   for (float c = 0.; c < 2.; c++) {
-    float lado = q.x * (24. + 21. * c) + (ru(vec3(q.x * 3., 5. * c, q.z * 9.)) - .5) * .5;
-    float n = floor(lado) + c * 57.;
-    float topo = .28 + 1.05 * ac(n), desce = topo - q.z;
-    float corre = uFerro.x * (.1 + .5 * ac(n + 9.));
-    float larg = (.07 + .24 * ac(n + 4.)) * (1. - .45 * smoothstep(0., corre, desce));
-    float fio = smoothstep(larg, larg * .5, abs(fract(lado) - .5));
-    float pingo = smoothstep(.05, .0, length(vec2((fract(lado) - .5) * .05, desce - corre)) - .006);
-    roxo = max(roxo, max(fio * step(0., desce) * step(desce, corre), pingo * step(.0, desce)) * step(.32, ac(n + 2.)));
+    float lado = q.x * (24. + 21. * c) + treme * .5;
+    float n = floor(lado), meio = fract(lado) - .5;
+    vec4 a = ac4(n + c * 57. + 100.);
+    float desce = .28 + 1.05 * a.x - q.z, corre = uFerro.x * (.1 + .5 * a.y);
+    // Cada fio só existe entre o topo e a gota da ponta.
+    if (a.w > .32 && desce > 0. && desce < corre + .06) {
+      float larg = (.07 + .24 * a.z) * (1. - .45 * smoothstep(0., corre, desce)) * smoothstep(-.004, .10, desce);
+      float fio = smoothstep(larg, larg * .5, abs(meio)) * step(desce, corre);
+      float pingo = smoothstep(.05, .0, length(vec2(meio * .05, desce - corre)) - .006);
+      roxo = max(roxo, max(fio, pingo));
+    }
   }
-  float mancha = smoothstep(.64, .7, ru(q * 34.) * .6 + ru(q * 80.) * .4) ;
+  float mancha = smoothstep(.62, .74, ru(q * 52.) * .6 + ru(q * 110.) * .4);
   roxo = max(roxo, mancha * uFerro.x) * resta * smoothstep(0., .1, uFerro.x);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.115, .003, .125), roxo * .93);
+  }
+  if (roxo > 0.) {
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.085, .004, .085), vec3(.19, .010, .17), ru(q * 60.)), roxo * .9);
+  alto += roxo * .0012;
   aspero = mix(aspero < 0. ? .3 : aspero, .12, roxo);
+  }
 }`;
 
 /** Película fosca de cristalizador, que o pano leva embora. */
 const CERA = /* glsl */ `
 if (uCera.x > 0. && uCera.y > -5.) {
-  float resta = 1. - smoothstep(-.012, .012, q.x - uCera.y + (ru(q * vec3(6., 6., 18.)) - .5) * .05);
+  float resta = ate(q.x - uCera.y, .012, .05, q * vec3(6., 6., 18.));
   float pele = ru(q * vec3(9., 9., 26.)) * .5 + ru(q * vec3(31., 31., 60.)) * .3 + ru(q * 120.) * .2;
-  float v = resta * uCera.x * mix(.42, .95, smoothstep(.3, .7, pele));
+  // Aplicada em círculos: as passadas do aplicador ficam marcadas na película.
+  float passada = texture2D(uRiscosMapa, vec2(q.x, q.z + q.y) * .42, 2.5).r;
+  float v = resta * uCera.x * mix(.52, .93, smoothstep(.3, .72, pele)) * (.86 + .5 * passada);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5, .51, .53), v * .82);
   diffuseColor.a = mix(diffuseColor.a, 1., v);
   fosco = max(fosco, v);
 }`;
 
 const PINTURA = /* glsl */ `
-if (!gl_FrontFacing) { 
-  // Avesso: forro da cabine e manta do capô.
+if (!gl_FrontFacing) {
+  // Avesso: forro da cabine, chapa por dentro e manta do capô.
   vec2 gomo = abs(fract(q.xy * vec2(7., 6.)) - .5);
-  diffuseColor.rgb = mix(vec3(.012), vec3(.13) * (.35 + 1.1 * smoothstep(.5, .3, max(gomo.x, gomo.y))), step(.96, q.x));
-  fosco = 1.;
-  }
-else {
-  float baco = uRiscos.x * (1. - smoothstep(-.02, .02, vP.z - uRiscos.y + (ru(q * 3.) - .5) * .07));
+  float manta = .13 * (.35 + 1.1 * smoothstep(.5, .3, max(gomo.x, gomo.y)));
+  float forro = .30 * (.86 + .28 * ru(q * 160.)) * smoothstep(.98, 1.12, q.z) * mix(.55, 1., smoothstep(.72, .5, abs(q.y)));
+  diffuseColor.rgb = q.x > .96 ? vec3(manta) : vec3(1., .985, .94) * forro + .01;
+  fosco = 1.; oclusao = 1.;
+} else {
+  if (uRiscos.x > 0.) {
+  float baco = uRiscos.x * ate(vP.z - uRiscos.y, .02, .07, q * 3.);
   float risco = texture2D(uRiscosMapa, q.xy * .92 + q.z * .35).r * baco;
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * .7 + vec3(.045, .05, .058), baco * .75);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.6, .64, .7), risco * .6);
-  nevoa = max(baco * .2, uMacro * .075);
+  nevoa = baco * .2;
+  }
+  nevoa = max(nevoa, uMacro * .075);
+  // Grão metálico da tinta, só onde a câmera chega perto para ver.
+  float longe = smoothstep(.0006, .0022, ponto);
+  if (longe < 1.) {
+    float floco = ru(q * 900.);
+    diffuseColor.rgb *= 1. + (floco * floco - .27) * .9 * (1. - longe);
+  }
   // Perto do chão chega menos luz.
   diffuseColor.rgb *= mix(.3, 1., smoothstep(.05, .95, q.z));
   ${POEIRA}
   ${FERRO}
   ${CERA}
+  ${RESTO}
 }`;
 
 const VIDRO = /* glsl */ `
+#define LIMPADOR
 if (uDentro > .5) {
   vec2 a = vec2(q.y - .56, (q.z - .93) * 1.75), b = vec2(q.y + .10, (q.z - .93) * 1.75);
   float limpo = max(smoothstep(.07, .09, length(a)) * smoothstep(.672, .648, length(a)),
                     smoothstep(.07, .09, length(b)) * smoothstep(.612, .588, length(b)));
   float p = ru(q * 9.) * .4 + ru(q * 23.) * .25 + ru(q * 130.) * .45;
-  p = mix(.06, .66, smoothstep(.34, .74, p)) * (1. - limpo * .94);
-  diffuseColor = vec4(vec3(.36, .3, .23), p * step(q.x, uPoeira) * step(-5., uPoeira));
+  p = mix(.16, .80, smoothstep(.30, .70, p));
+  // Barro empurrado pela palheta fica acumulado na beira do arco.
+  float beira = max(smoothstep(.040, .0, abs(length(a) - .672)), smoothstep(.040, .0, abs(length(b) - .612))) * (1. - limpo);
+  float pingo = max(pingos(q * 24., .55), pingos(q * 55. + 5., .6));
+  float v = max(p * (1. - limpo * .95), max(pingo * mix(.93, .5, limpo), beira * smoothstep(.25, .6, ru(q * 40.)) * .9));
+  diffuseColor = vec4(mix(vec3(.36, .29, .21), vec3(.13, .085, .05), max(pingo, beira) * .8), v * step(q.x, uPoeira) * step(-5., uPoeira));
   fosco = 1.;
 } else {
   ${POEIRA}
   diffuseColor.a = mix(diffuseColor.a, 1., fosco);
   ${CERA}
+  ${RESTO}
+  diffuseColor.a = max(diffuseColor.a, fosco);
 }`;
 
 const GRAXA = /* glsl */ `
-if (uGraxa > -5. && q.x > .9 && q.x < 1.74 && abs(q.y) < .69 && q.z > .42 && q.z < 1.) {
-  float suja = 1. - smoothstep(-.03, .03, vP.z - uGraxa + (ru(q * 11.) - .5) * .12);
-  float v = suja * mix(.55, 1., smoothstep(.3, .6, ru(q * 9.) * .4 + ru(q * 23.) * .35 + ru(q * 70.) * .25));
-  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.05, .032, .018), vec3(.13, .09, .055), ru(q * 47.)), v * .93);
-  fosco = max(fosco, v);
+if (uGraxa > -5. && tipo != 7. && q.x > .9 && q.x < 1.74 && abs(q.y) < .69 && q.z > .42 && q.z < 1.) {
+  float suja = ate(vP.z - uGraxa, .03, .12, q * 11.);
+  if (suja > 0.) {
+  float torrao = ru(q * 47.), grao = ru(q * 130.);
+  // Junta mais nos cantos, onde ninguém alcança.
+  float v = suja * mix(.55, 1., smoothstep(.3, .6, ru(q * 9.) * .4 + ru(q * 23.) * .35 + torrao * .25 + (1. - oclusao) * .3));
+  float oleo = smoothstep(.56, .68, ru(q * 7. + 4.) * .6 + ru(q * 19.) * .4);
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(mix(vec3(.05, .032, .018), vec3(.17, .12, .075), torrao * .6 + grao * .4), vec3(.012, .009, .007), oleo), v * .95);
+  fosco = max(fosco, v * (1. - oleo));
+  if (oleo * v > .5) aspero = .22;
+  alto += v * (.0016 * torrao + .0009 * grao) * (1. - .7 * oleo);
+  }
+}`;
+
+/** Mancha de uso nos bancos, até a linha do bico: café com beirada escura, encardido e poeira. */
+const ENCARDIDO = /* glsl */ `
+float encarde = 0.;
+if (uBanco > -5.) {
+  float suja = ate(vP.z - uBanco, .006, .01, q * 60.);
+  if (suja > 0.) {
+  float m = ru(q * 5. + 2.) * .5 + ru(q * 11.) * .3 + ru(q * 40.) * .2;
+  float mancha = smoothstep(.40, .56, m), beirada = smoothstep(.045, .0, abs(m - .46));
+  encarde = suja * clamp(.38 + .5 * mancha + .3 * beirada + (ru(q * 150.) - .5) * .3, 0., .97);
+  }
 }`;
 
 const TECIDO = /* glsl */ `
-float painel = smoothstep(.28, .32, q.x);
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.02), painel);
-float trama = sin((q.x + q.z) * 1100.) * sin(q.y * 1100.);
-float perto = 1. - smoothstep(.12, .4, max(fwidth(q.y * 1100.), fwidth((q.x + q.z) * 1100.)) / 3.14);
-diffuseColor.rgb *= 1. + trama * .22 * perto;
+float perto = 1. - smoothstep(.0004, .0011, ponto);
+// Trama cruzada: fio por cima, fio por baixo.
+vec2 fio = vec2(q.y, abs(vN.z) > .6 ? q.x : q.z) * 520.;
+float par = mod(floor(fio.x) + floor(fio.y), 2.);
+vec2 meio = fract(fio) - .5;
+float trama = par > .5 ? cos(meio.x * 3.1416) * (1. - .5 * abs(meio.y)) : cos(meio.y * 3.1416) * (1. - .5 * abs(meio.x));
+float felpa = ru(q * 260.) * .6 + ru(q * 90.) * .4;
+diffuseColor.rgb *= (.80 + .40 * felpa) * mix(1., .62 + .55 * trama, perto);
+alto += .00042 * trama * perto + .00035 * felpa;
+${ENCARDIDO}
+diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.085, .050, .026), vec3(.15, .10, .062), felpa) * mix(1., .7 + .4 * trama, perto), encarde);`;
+
+/** O que muda de uma matéria para outra: grão, couro, feltro, metal, pneu, grade e lente. */
+const MATERIA = /* glsl */ `
+aspero = vColor.a;
+float miudo = 1. - smoothstep(.0005, .0022, ponto);
+if ((tipo == 1. || tipo == 2.) && miudo <= 0.) {
+  // De longe o grão some no pixel: não vale calcular.
+} else if (tipo == 1.) {
+  float g = ru(q * 760.);
+  alto += .00012 * g * miudo;
+  diffuseColor.rgb *= mix(1., .8 + .4 * g, miudo);
+} else if (tipo == 2.) {
+  float vinco = abs(ru(q * 390.) - .5) * 1.5;
+  float poro = smoothstep(.0, .22, vinco);
+  alto += .00013 * poro * miudo;
+  diffuseColor.rgb *= mix(1., .78 + .26 * poro, miudo);
+  aspero = mix(aspero, aspero + .14 * (1. - poro), miudo);
+} else if (tipo == 3. && ponto < .006) {
+  float f = ru(q * 380.) * .5 + ru(q * 760.) * .5;
+  alto += .0006 * f * (1. - smoothstep(.001, .004, ponto));
+  diffuseColor.rgb *= .78 + .44 * f;
+} else if (tipo == 4.) metal = 1.;
+else if (tipo == 5.) {
+  vec2 r2 = q.xz - vec2(q.x > 0. ? 1.27 : -1.27, .315);
+  float raio = length(r2), giro = atan(r2.y, r2.x);
+  float largo = 1. - smoothstep(.0008, .004, ponto);
+  if (raio > .304) {
+    // Banda: lamelas em diagonal, espelhadas dos dois lados.
+    float corte = abs(fract(giro * 11.5 + abs(abs(q.y) - .745) * 7.) - .5);
+    float sulco = smoothstep(.40, .47, corte);
+    alto -= .003 * sulco * largo; diffuseColor.rgb *= 1. - .75 * sulco * largo;
+  } else {
+    // Lateral: frisos finos e o relevo das letras da medida.
+    float friso = .5 + .5 * sin(raio * 1900.);
+    float letra = step(.2660, raio) * step(raio, .2800) * step(.42, fract(giro * 9.)) * step(.5, fract(giro * .3183 + .1)) * (largo > 0. ? step(.3, ru(vec3(giro * 40., raio * 260., 3.))) : 0.);
+    alto += (.00035 * friso * step(raio, .262) + .0009 * letra) * largo;
+    diffuseColor.rgb *= 1. + .5 * letra * largo;
+  }
+  diffuseColor.rgb *= .75 + .5 * ru(q * 60.);
+} else if (tipo == 6. && q.x > 1.4) {
+  // Colmeia da grade: hexágonos vazados, com a borda em relevo.
+  vec2 h = q.yz * 34., lado = vec2(1., 1.732);
+  vec2 a = mod(h, lado) - lado * .5, b = mod(h - lado * .5, lado) - lado * .5;
+  vec2 g = abs(dot(a, a) < dot(b, b) ? a : b);
+  float borda = max(g.x, dot(g, vec2(.5, .866)));
+  float vazio = 1. - smoothstep(.36, .41, borda);
+  diffuseColor.rgb = mix(vec3(.022), vec3(.0015), vazio);
+  aspero = mix(.28, .95, vazio); alto += .004 * (1. - vazio); oclusao *= mix(1., .12, vazio);
+} else if (tipo == 7.) {
+  // Lente: por trás do vidro liso, gomos refletores que mudam com o ângulo de quem olha.
+  vec3 olho = normalize(cameraPosition - vMundo);
+  vec2 fundo = vec2(q.y, q.z) - olho.zy * vec2(-1., 1.) * .02;
+  vec2 gomo = abs(fract(fundo * vec2(62., 96.)) - .5);
+  float faceta = smoothstep(.5, .08, max(gomo.x, gomo.y));
+  diffuseColor.rgb *= .7 + .9 * faceta;
+}`;
+/** Poeira parada na cabine até o bico passar: assenta em cima das coisas e no carpete. */
+const POEIRINHA = /* glsl */ `
 if (uBanco > -5.) {
-  float suja = 1. - smoothstep(-.006, .006, vP.z - uBanco + (ru(q * 60.) - .5) * .01);
-  float m = ru(q * 5. + 2.) * .5 + ru(q * 11.) * .3 + ru(q * 40.) * .2;
-  float v = suja * mix(.5, .97, smoothstep(.34, .6, m)) * (1. - painel);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.105, .066, .036), v);
+  float suja = ate(vP.z - uBanco, .01, .012, q * 60.);
+  if (suja > 0.) {
+  float cai = smoothstep(.25, .9, vN.z) * .34 + smoothstep(.44, .36, q.z) * .5;
+  float grao = ru(q * 17.) * .45 + ru(q * 120.) * .55;
+  float v = suja * cai * smoothstep(.25, .75, grao);
+  float farelo = vN.z > .6 && q.z < .75 ? pingos(q * 85., .16) * suja : 0.;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.17, .135, .095), v);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.26, .17, .085), farelo * .85);
+  aspero = mix(aspero, .95, max(v, farelo)); alto += farelo * .002;
+  }
 }`;
 
 type Receita = {
   cor: [number, number, number];
   aspereza: number;
-  metal?: number;
-  luz?: number;
-  efeito?: string;
+  efeito: string;
+  /** cor, aspereza e matéria vêm da malha, vértice a vértice */
+  mista?: boolean;
+  duasFaces?: boolean;
+  normal?: string;
 };
-const FORA = POEIRA + FERRO;
-const RECEITAS: Record<string, Receita> = {
-  pintura: { cor: [0.022, 0.075, 0.235], aspereza: 0.38, efeito: PINTURA },
-  capo: { cor: [0.022, 0.075, 0.235], aspereza: 0.38, efeito: PINTURA },
-  vidro: { cor: [0.01, 0.013, 0.016], aspereza: 0.03, efeito: VIDRO },
-  borracha: { cor: [0.008, 0.008, 0.009], aspereza: 0.42, efeito: POEIRA + CERA },
-  fresta: { cor: [0.004, 0.004, 0.004], aspereza: 0.8, efeito: GRAXA },
-  plastico: { cor: [0.016, 0.017, 0.018], aspereza: 0.55, efeito: FORA },
-  grade: { cor: [0.007, 0.007, 0.008], aspereza: 0.4, efeito: POEIRA },
-  farol: { cor: [0.03, 0.035, 0.04], aspereza: 0.06, efeito: POEIRA },
-  projetor: { cor: [0.75, 0.8, 0.85], aspereza: 0.08, metal: 1, efeito: POEIRA },
-  led: { cor: [1, 0.97, 0.9], aspereza: 0.3, luz: 5, efeito: POEIRA },
-  lanterna: { cor: [0.2, 0.002, 0.004], aspereza: 0.1, efeito: POEIRA },
-  ledtras: { cor: [1, 0.02, 0.02], aspereza: 0.3, luz: 2, efeito: POEIRA },
-  pneu: { cor: [0.011, 0.011, 0.012], aspereza: 0.72, efeito: FORA },
-  roda: { cor: [0.62, 0.64, 0.67], aspereza: 0.22, metal: 1, efeito: FORA },
-  disco: { cor: [0.25, 0.25, 0.26], aspereza: 0.4, metal: 1 },
-  placa: { cor: [0.75, 0.76, 0.78], aspereza: 0.4, efeito: POEIRA },
-  texto: { cor: [0.01, 0.012, 0.02], aspereza: 0.5, efeito: POEIRA },
-  estofado: { cor: [0.34, 0.33, 0.31], aspereza: 0.95, efeito: TECIDO },
-  costura: { cor: [0.4, 0.012, 0.016], aspereza: 0.6 },
-  corpo: { cor: [0.02, 0.02, 0.022], aspereza: 0.4 },
-  detalhe: { cor: [0.6, 0.012, 0.01], aspereza: 0.3 },
-  boina: { cor: [0.85, 0.3, 0.02], aspereza: 0.9 },
-  aco: { cor: [0.6, 0.6, 0.62], aspereza: 0.25, metal: 1 },
-};
-const DUAS_FACES = new Set([
-  "pintura",
-  "capo",
-  "vidro",
-  "fresta",
-  "plastico",
-  "borracha",
-  "estofado",
-]);
+const RECEITAS = {
+  pintura: { cor: [0.022, 0.075, 0.235], aspereza: 0.38, efeito: PINTURA, duasFaces: true },
+  capo: { cor: [0.022, 0.075, 0.235], aspereza: 0.38, efeito: PINTURA, duasFaces: true },
+  vidro: { cor: [0.01, 0.013, 0.016], aspereza: 0.03, efeito: VIDRO, duasFaces: true },
+  /** borrachas, frestas, grade, faróis, rodas, pneus, limpadores: tudo que é opaco por fora */
+  fora: {
+    cor: [1, 1, 1],
+    aspereza: 0.5,
+    efeito: `${MATERIA}\n${POEIRA}\n${FERRO}\nif (tipo < .5 && q.z > .96) {${CERA}}\n${GRAXA}\n${RESTO}`,
+    mista: true,
+    duasFaces: true,
+  },
+  cabine: {
+    cor: [1, 1, 1],
+    aspereza: 0.5,
+    efeito: `${MATERIA}\n${POEIRINHA}`,
+    mista: true,
+    duasFaces: true,
+  },
+  estofado: { cor: [0.4, 0.39, 0.37], aspereza: 0.95, efeito: TECIDO, duasFaces: true },
+  ferramenta: { cor: [1, 1, 1], aspereza: 0.5, efeito: MATERIA, mista: true },
+} satisfies Record<string, Receita>;
+export type Peca = keyof typeof RECEITAS;
+export const ehPeca = (nome: string): nome is Peca => nome in RECEITAS;
 
 /** O material de uma peça do carro ou de uma ferramenta, pelo nome que ela tem no arquivo. */
-export function criarPeca(nome: string, c: Controles) {
-  const r = RECEITAS[nome] ?? { cor: [0.2, 0.2, 0.2], aspereza: 0.6 };
-  const base = { color: new Color(...r.cor), roughness: r.aspereza, metalness: r.metal ?? 0 };
+export function criarPeca(nome: Peca, c: Controles) {
+  const r: Receita = RECEITAS[nome];
+  const base = {
+    color: new Color(...r.cor),
+    roughness: r.aspereza,
+    metalness: 0,
+    vertexColors: r.mista ?? false,
+    side: r.duasFaces ? DoubleSide : FrontSide,
+  };
   const verniz = nome === "pintura" || nome === "capo";
   const m = verniz
     ? new MeshPhysicalMaterial({
@@ -395,30 +617,205 @@ export function criarPeca(nome: string, c: Controles) {
         specularIntensity: 0.4,
       })
     : new MeshStandardMaterial(base);
-  if (r.luz) {
-    m.emissive.copy(m.color);
-    m.emissiveIntensity = r.luz;
-  }
-  if (DUAS_FACES.has(nome)) m.side = DoubleSide;
   if (nome === "vidro") {
     m.transparent = true;
-    m.opacity = 0.94;
+    m.opacity = 0.9;
   }
   return vestir(m, c, {
-    cor: r.efeito ?? "",
+    cor: r.efeito,
+    dado: nome !== "vidro",
+    // Lá dentro a luz chega rebatida pelo teto claro, e não direto das lâmpadas.
+    brilho:
+      nome === "cabine"
+        ? "totalEmissiveRadiance += diffuseColor.rgb * oclusao * vec3(.40, .37, .33);"
+        : "",
     chave: `peca-${nome}`,
     noCarro: nome === "capo" ? `position + vec3(${DOBRADICA.x}, ${DOBRADICA.y}, 0.)` : "position",
-    normal:
-      nome === "estofado"
-        ? "normal = normalize(normal + vec3(dFdx(trama), dFdy(trama), 0.) * -.12 * perto);"
-        : "",
   });
+}
+
+/** LEDs dos faróis e das lanternas: cor por vértice que também é a luz. */
+export const criarLuzes = (c: Controles) =>
+  vestir(new MeshStandardMaterial({ vertexColors: true, roughness: 0.3 }), c, {
+    cor: POEIRA,
+    brilho: "totalEmissiveRadiance += vColor.rgb * 5. * (1. - fosco * .8);",
+    chave: "luzes",
+  });
+
+/** O logo da casa na capa de placa, recortado do letreiro. */
+export const criarLogo = (placa: Texture, c: Controles) =>
+  vestir(new MeshStandardMaterial({ map: placa, roughness: 0.35 }), c, {
+    cor: POEIRA,
+    chave: "logo",
+  });
+
+/** Telas do painel, desenhadas na hora: velocímetro, mapa e, embaixo, o que o retrovisor vê. */
+export function criarTela(rua: Texture) {
+  const tela = document.createElement("canvas");
+  [tela.width, tela.height] = [1024, 512];
+  const c = tela.getContext("2d");
+  if (c) {
+    desenharPainel(c);
+    desenharRetrovisor(c, rua.image as CanvasImageSource);
+  }
+  const mapa = new CanvasTexture(tela);
+  mapa.colorSpace = SRGBColorSpace;
+  mapa.anisotropy = 8;
+  return new MeshStandardMaterial({
+    color: 0x050505,
+    roughness: 0.08,
+    emissive: 0xffffff,
+    emissiveMap: mapa,
+    emissiveIntensity: 0.9,
+  });
+}
+
+/** O retrovisor mostra o vidro de trás com a rua, os encostos de cabeça e o forro. */
+function desenharRetrovisor(c: CanvasRenderingContext2D, rua: CanvasImageSource) {
+  c.save();
+  c.translate(0, 256);
+  c.beginPath();
+  c.rect(0, 0, 1024, 256);
+  c.clip();
+  c.fillStyle = "#15120f";
+  c.fillRect(0, 0, 1024, 256);
+  c.fillStyle = "#4a453d";
+  c.fillRect(0, 0, 1024, 40);
+  c.save();
+  c.beginPath();
+  c.moveTo(250, 44);
+  c.lineTo(774, 44);
+  c.quadraticCurveTo(850, 120, 872, 176);
+  c.lineTo(152, 176);
+  c.quadraticCurveTo(174, 120, 250, 44);
+  c.clip();
+  // Espelho: a rua aparece invertida.
+  c.translate(1024, 0);
+  c.scale(-1, 1);
+  c.drawImage(rua, 300, 150, 900, 400, 130, 30, 764, 160);
+  c.fillStyle = "rgb(70 58 44 / .28)";
+  c.fillRect(0, 0, 1024, 256);
+  c.restore();
+  c.fillStyle = "#0d0c0b";
+  for (const [x, l, y] of [
+    [300, 120, 128],
+    [604, 120, 128],
+    [462, 100, 146],
+  ] as const) {
+    c.beginPath();
+    c.roundRect(x, y, l, 90, 26);
+    c.fill();
+  }
+  c.beginPath();
+  c.roundRect(110, 176, 804, 120, 30);
+  c.fill();
+  c.restore();
+}
+
+function desenharPainel(c: CanvasRenderingContext2D) {
+  const letra = (px: number, peso = 500) => `${peso} ${px}px system-ui, sans-serif`;
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  c.fillStyle = "#05070a";
+  c.fillRect(0, 0, 1024, 256);
+  // As telas são mais baixas que o desenho: a metade esquerda sai achatada, então estica.
+  c.save();
+  c.scale(1, 1.45);
+  for (const [x, marcas, valor] of [
+    [104, 8, 0.02],
+    [408, 6, 0.12],
+  ] as const) {
+    c.lineWidth = 3;
+    c.strokeStyle = "#2b3440";
+    c.beginPath();
+    c.arc(x, 90, 74, 2.35, 7.07);
+    c.stroke();
+    for (let i = 0; i <= marcas * 4; i++) {
+      const a = 2.35 + (4.72 * i) / (marcas * 4);
+      const r = i % 4 ? 66 : 60;
+      c.lineWidth = i % 4 ? 1.5 : 3;
+      c.strokeStyle = i > marcas * 3.4 ? "#ff4a3d" : "#dfe6ec";
+      c.beginPath();
+      c.moveTo(x + Math.cos(a) * r, 90 + Math.sin(a) * r);
+      c.lineTo(x + Math.cos(a) * 71, 90 + Math.sin(a) * 71);
+      c.stroke();
+    }
+    const a = 2.35 + 4.72 * valor;
+    c.strokeStyle = "#ff3b30";
+    c.lineWidth = 4;
+    c.beginPath();
+    c.moveTo(x, 90);
+    c.lineTo(x + Math.cos(a) * 62, 90 + Math.sin(a) * 62);
+    c.stroke();
+    c.fillStyle = "#11161c";
+    c.beginPath();
+    c.arc(x, 90, 24, 0, 7);
+    c.fill();
+  }
+  c.fillStyle = "#f2f5f7";
+  c.font = letra(58, 600);
+  c.fillText("0", 256, 78);
+  c.font = letra(16);
+  c.fillStyle = "#9fb0bf";
+  c.fillText("km/h", 256, 116);
+  c.restore();
+  // Mapa: quarteirões, a rota em azul e o destino.
+  c.save();
+  c.beginPath();
+  c.rect(512, 0, 512, 256);
+  c.clip();
+  c.translate(512, 0);
+  c.scale(1, 0.84);
+  c.fillStyle = "#1a2129";
+  c.fillRect(0, 0, 512, 305);
+  c.strokeStyle = "#323d49";
+  c.lineWidth = 13;
+  for (const p of [
+    [-20, 250, 540, 170],
+    [-20, 120, 540, 60],
+    [90, -20, 130, 330],
+    [250, -20, 300, 330],
+    [410, -20, 470, 330],
+  ] as const) {
+    c.beginPath();
+    c.moveTo(p[0], p[1]);
+    c.lineTo(p[2], p[3]);
+    c.stroke();
+  }
+  c.strokeStyle = "#4da3ff";
+  c.lineWidth = 9;
+  c.lineJoin = "round";
+  c.beginPath();
+  c.moveTo(121, 330);
+  c.lineTo(114, 232);
+  c.lineTo(285, 207);
+  c.lineTo(268, 88);
+  c.stroke();
+  c.fillStyle = "#ff3b30";
+  c.beginPath();
+  c.arc(268, 84, 14, 0, 7);
+  c.fill();
+  c.fillStyle = "#fff";
+  c.beginPath();
+  c.arc(268, 84, 5, 0, 7);
+  c.fill();
+  c.fillStyle = "rgb(5 7 10 / .88)";
+  c.fillRect(0, 236, 512, 70);
+  c.fillStyle = "#f2f5f7";
+  c.textAlign = "left";
+  c.font = letra(27, 600);
+  c.fillText("Você chegou", 22, 258);
+  c.font = letra(20);
+  c.fillStyle = "#b9c5cf";
+  c.fillText("Lava Jato do Tadeu", 22, 287);
+  c.restore();
 }
 
 /** Motor: cor por vértice, com a aspereza no canal alfa. */
 export const criarMotor = (metal: boolean, c: Controles) =>
   vestir(new MeshStandardMaterial({ vertexColors: true, metalness: metal ? 1 : 0 }), c, {
     cor: `aspero = vColor.a;\n${GRAXA}`,
+    dado: true,
     chave: `motor-${metal}`,
   });
 
@@ -431,7 +828,25 @@ export const criarLoja = (luz: Texture, c: Controles) =>
       lightMapIntensity: 16 * Math.PI,
     }),
     c,
-    { cor: "aspero = max(vColor.a, .12);", gravada: true, chave: "loja" },
+    {
+      // Parede pintada à mão: esmalte com ondas largas, escorridos perto do rodapé e poeira embaixo.
+      cor: /* glsl */ `
+        aspero = max(vColor.a, .12);
+        float parede = step(.94, max(abs(vN.x), abs(vN.y))) * step(vColor.a, .25);
+        if (parede > 0.) {
+        float ao = q.x + q.y;
+        alto += .0024 * sin(ao * 3.1 + 1.7 * sin(q.z * 2.3)) + .0013 * sin(q.z * 4.7 + ao * 2.3) + .0005 * sin(ao * 11. + q.z * 13.);
+        float pe = smoothstep(.55, .0, q.z);
+        if (pe > 0.) {
+        float respingo = smoothstep(.52, .74, ru(q * vec3(24., 24., 5.)) * .55 + ru(q * 61.) * .45);
+        aspero = mix(aspero, .55, pe * (.35 + .65 * respingo));
+        diffuseColor.rgb += vec3(.012, .011, .010) * pe * (.5 + respingo);
+        }
+        aspero += .10 * smoothstep(.45, .7, ru(q * 3.1 + 5.));
+        }`,
+      gravada: true,
+      chave: "loja",
+    },
   );
 
 /** Piso de placas caneladas, com o xadrez vermelho perto das paredes e poças d'água. */
@@ -449,8 +864,31 @@ export const criarPiso = (luz: Texture, c: Controles) =>
       vec2 junta = min(dentro, 1. - dentro);
       float fresta = 1. - smoothstep(.0, .012 + fwidth(placa.x) * .5, min(junta.x, junta.y));
       diffuseColor.rgb = mix(vec3(.034), vec3(.27, .009, .009), vermelho) * (1. - .55 * nitido * smoothstep(.2, -.8, onda)) * (1. - .7 * fresta);
-      float poca = smoothstep(.46, .6, ru(q * .9) * .65 + ru(q * 2.7) * .35);
-      aspero = mix(mix(.42, .32, nitido), .15, poca);`,
+      float uso = ru(q * 1.7) * .4 + ru(q * 7.) * .35 + ru(q * 29.) * .25;
+      float beira = max(abs(q.x) - 2.05, abs(q.y) - 1.);
+      // Na lavagem a água toma o chão em volta do carro; depois sobram poças.
+      float molhado = uChao.x * smoothstep(1.5, .1, beira + (uso - .5) * 1.3);
+      float poca = max(smoothstep(.46, .6, ru(q * .9) * .65 + ru(q * 2.7) * .35), molhado);
+      aspero = mix(mix(.46, .34, nitido) + (uso - .5) * .22, .10, poca);
+      // Pó claro no fundo dos canais e marcas de pneu no caminho das rodas.
+      diffuseColor.rgb += vec3(.030, .027, .023) * smoothstep(.5, .75, uso) * (1. - poca) * (.5 + .5 * smoothstep(.2, -.8, onda) * nitido);
+      float trilha = smoothstep(.13, .06, abs(abs(q.y) - .745)) * smoothstep(.35, .7, uso);
+      diffuseColor.rgb *= (1. - .45 * trilha) * mix(1., .55, poca);
+      // Espuma no chão: escorre do carro e o jato empurra para o ralo.
+      if (uEspuma.x > 0. && uEspuma.y > -5.) {
+        float some = 1. - smoothstep(-.4, .9, q.x - min(uEspuma.y, 2.4));
+        float cama = smoothstep(.85, -.15, beira) * uEspuma.x * some;
+        float flocos = ru(q * 3.4 + vec3(uTempo * .05, 0., 0.)) * .5 + ru(q * 11. + vec3(uTempo * .1, 0., 0.)) * .3 + ru(q * 43.) * .2;
+        float v = smoothstep(.0, .14, flocos - mix(.86, .34, cama));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.66, .685, .71) * (.75 + .5 * ru(q * 90.)), v);
+        fosco = v; alto += v * (.010 * flocos + .003 * ru(q * 90.));
+        poca *= 1. - v;
+      }
+      if (uChao.y > 0. && beira < .55) {
+        // Terra que cai do carro sujo e vai embora com a água.
+        float barro = smoothstep(.70, .84, ru(q * 43.) * .5 + ru(q * 110.) * .3 + ru(q * 9.) * .2 + .20 * smoothstep(.40, -.1, beira)) * smoothstep(.55, .0, beira) * uChao.y;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.17, .115, .068), barro); fosco = max(fosco, barro); alto += barro * .004;
+      }`,
     normal: /* glsl */ `
       vec3 inclina = (par > .5 ? vec3(1., 0., 0.) : vec3(0., 0., 1.)) * cos(canal * 6.2832) * .3 * nitido * (1. - .88 * poca);
       normal = normalize(normal + (viewMatrix * vec4(inclina, 0.)).xyz);`,
@@ -458,39 +896,61 @@ export const criarPiso = (luz: Texture, c: Controles) =>
 
 export const criarTubos = () => new MeshBasicMaterial({ color: new Color(26, 25.4, 24.6) });
 
-/** Espuma: cai sobre o carro no caminho até a lavagem e some onde o jato já passou. */
+/**
+ * Espuma: cai sobre o carro no caminho até a lavagem e some onde o jato já passou.
+ * Branca porque espalha a luz por dentro: a sombra dela é clara e azulada, nunca cinza.
+ */
 export const criarEspuma = (c: Controles) =>
-  vestir(new MeshStandardMaterial({ color: new Color(0.62, 0.64, 0.66), roughness: 1 }), c, {
+  vestir(new MeshStandardMaterial({ color: new Color(0.8, 0.815, 0.835), roughness: 0.75 }), c, {
     chave: "espuma",
+    dado: true,
+    vertice: /* glsl */ `
+      // Assenta de fora para dentro e o que está no alto escorrega devagar.
+      transformed -= objectNormal * .035 * (1. - uEspuma.x);`,
     inicio: "uniform vec2 uEspuma;",
-    vertice: "transformed -= objectNormal * .05 * (1. - uEspuma.x);",
     cor: /* glsl */ `
-      float grao = ru(q * 60.) * .6 + ru(q * 140.) * .4;
-      float falta = q.x - uEspuma.y + (ru(q * 9.) - .5) * .24 + (grao - .5) * .16;
+      vec3 b = q + vec3(0., 0., uTempo * .006 + (1. - uEspuma.x) * .12);
+      float bolha = ru(b * 85.);
+      float falta = q.x - uEspuma.y + (ru(q * 8.) - .5) * .26 + (ru(q * 31.) - .5) * .10 + (bolha - .5) * .05;
       float caiu = q.z - mix(1.75, -.1, uEspuma.x) + (ru(q * vec3(8., 8., 2.)) - .5) * .5;
       if (falta > 0. || caiu < 0. || uEspuma.x <= 0.) discard;
-      vec3 b = vP * 27.;
-      float monte = ru(b);
-      vec3 sobe = vec3(ru(b + vec3(.4, 0., 0.)), ru(b + vec3(0., .4, 0.)), ru(b + vec3(0., 0., .4))) - monte;
-      float fundo = smoothstep(.2, .75, monte * .7 + grao * .3);
-      diffuseColor.rgb *= mix(.55, 1.05, fundo);`,
-    normal: "normal = normalize(normal - (viewMatrix * vec4(sobe, 0.)).xyz * 1.5);",
-    brilho:
-      "totalEmissiveRadiance += vec3(.2, .215, .235) * mix(.45, 1., fundo) * mix(.3, 1., smoothstep(-.6, .9, (vec4(normal, 0.) * viewMatrix).y));",
+      float perto = 1. - smoothstep(.0008, .0035, ponto), miuda = .5, po = .5;
+      if (perto > 0.) { miuda = ru(b * 210.); po = ru(b * 420.); }
+      // Perto do corte a camada afina e deixa ver a borda molhada.
+      float beira = smoothstep(-.10, .0, falta);
+      float poros = smoothstep(.62, .80, bolha) * .6 + smoothstep(.62, .85, miuda) * .5 * perto;
+      alto += .0042 * bolha + .0016 * miuda * mix(.4, 1., perto) + .0005 * po * perto - .0016 * poros;
+      oclusao = mix(.16, 1., smoothstep(.25, 1., oclusao)) * (1. - .16 * poros) * (1. - .25 * beira);
+      diffuseColor.rgb *= mix(vec3(.80, .86, .93), vec3(1.), oclusao);`,
+    brilho: /* glsl */ `
+      float cima = smoothstep(-.7, .9, (vec4(normal, 0.) * viewMatrix).y);
+      totalEmissiveRadiance += vec3(.095, .105, .120) * mix(.15, 1., cima) * oclusao;`,
   });
 
-/** Pano de microfibra. */
+/** Pano de microfibra: laçadas miúdas que clareiam na contraluz. */
 export const criarPano = (c: Controles) =>
-  vestir(
-    new MeshStandardMaterial({ color: new Color(0.8, 0.42, 0.01), roughness: 1, side: DoubleSide }),
-    c,
-    {
-      chave: "pano",
-      cor: "float felpa = ru(q * 330.) * .5 + ru(q * 520.) * .5; diffuseColor.rgb *= .8 + .34 * felpa;",
-      normal:
-        "normal = normalize(normal + (vec3(ru(q * 330.), ru(q * 330. + 9.), 0.5) - .5) * .2);",
-    },
-  );
+  vestir(new MeshStandardMaterial({ vertexColors: true, roughness: 1 }), c, {
+    chave: "pano",
+    dado: true,
+    cor: /* glsl */ `
+      float laco = ru(q * 420.) * .55 + ru(q * 760.) * .45, tufo = ru(q * 120.);
+      diffuseColor.rgb *= .62 + .55 * laco + .22 * tufo;
+      alto += .0011 * laco + .0014 * tufo;`,
+    brilho: /* glsl */ `
+      float contra = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.5);
+      totalEmissiveRadiance += diffuseColor.rgb * contra * .55 * oclusao;`,
+  });
+
+/** O que o bico puxa do banco: água suja correndo para dentro do acrílico. */
+export const criarCaldo = (c: Controles) =>
+  vestir(new MeshStandardMaterial({ color: new Color(0.16, 0.1, 0.055), roughness: 0.15 }), c, {
+    chave: "caldo",
+    cor: /* glsl */ `
+        float fio = ru(vec3(q.y * 190., q.z * 26. - uTempo * 9., 2.)) * .6 + ru(vec3(q.y * 420., q.z * 60. - uTempo * 17., 5.)) * .4;
+        if (fio < .36) discard;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30, .23, .16), smoothstep(.5, .8, fio));
+        alto += .002 * fio;`,
+  });
 
 /** Gota sobre a pintura vitrificada: a cor do carro por dentro, espelho por fora. */
 export const criarGota = (c: Controles) =>
@@ -518,11 +978,11 @@ export const criarGota = (c: Controles) =>
 
 export const criarAcrilico = () =>
   new MeshStandardMaterial({
-    color: 0x20262b,
-    roughness: 0.05,
-    envMapIntensity: 2,
+    color: 0x9fb0b8,
+    roughness: 0.04,
+    envMapIntensity: 1.6,
     transparent: true,
-    opacity: 0.5,
+    opacity: 0.22,
     side: DoubleSide,
     depthWrite: false,
   });
