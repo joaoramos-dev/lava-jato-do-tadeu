@@ -1,29 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { MapPin } from "lucide-react";
-import { BarraDoPedido } from "@/components/site/BarraDoPedido";
-import {
-  ADDRESS,
-  HOURS,
-  INSTAGRAM,
-  MAPS,
-  PHONE_DISPLAY,
-  REVIEWS,
-  SITE_URL,
-  WHATSAPP,
-} from "@/components/site/data";
-import { FaixaInfinita } from "@/components/site/FaixaInfinita";
-import { Foto } from "@/components/site/Foto";
-import { LavaCarro } from "@/components/site/LavaCarro";
-import { MapLink } from "@/components/site/MapLink";
-import { Marca } from "@/components/site/Marca";
-import { Patio } from "@/components/site/Patio";
-import { ScrollFX } from "@/components/site/ScrollFX";
+import { Clientes } from "@/components/site/Clientes";
+import { HOURS, INSTAGRAM, SITE_URL } from "@/components/site/data";
+import { Rodape } from "@/components/site/Rodape";
+import { Visita } from "@/components/site/visita/Visita";
 import { usePedido } from "@/hooks/use-pedido";
 
 const TITULO = "Lava Jato do Tadeu: lavagem de carros e motos em Teresópolis";
 const DESCRICAO =
-  "Escolha o dia e o serviço e peça horário pelo WhatsApp. Lavagem, limpeza por dentro, motor e pintura na Várzea, em Teresópolis. Aberto todos os dias.";
-const CARTAZ = `${SITE_URL}/compartilhar.png`;
+  "Entre com o carro, veja cada serviço funcionando e peça horário pelo WhatsApp. Lavagem, polimento, vitrificação, motor e limpeza por dentro na Várzea, em Teresópolis.";
+const CARTAZ = `${SITE_URL}/compartilhar.jpg`;
 
 const hora = (h: number) => `${String(h).padStart(2, "0")}:00`;
 const NEGOCIO = {
@@ -64,7 +49,7 @@ export const Route = createFileRoute("/")({
     meta: [
       { title: TITULO },
       { name: "description", content: DESCRICAO },
-      { property: "og:title", content: "Que dia você traz o carro?" },
+      { property: "og:title", content: "Pode entrar. Lava Jato do Tadeu, em Teresópolis" },
       { property: "og:description", content: DESCRICAO },
       { property: "og:type", content: "website" },
       { property: "og:url", content: SITE_URL },
@@ -81,122 +66,13 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-function Topo({ loja }: { loja: { aberto: boolean; texto: string } }) {
-  return (
-    <header className="px-page flex items-center justify-between gap-4 py-2 text-[0.9375rem] font-semibold md:gap-8 md:py-3 md:text-[1.0625rem]">
-      <a
-        href="/"
-        className="flex shrink-0 min-h-12 items-center gap-2.5 text-base leading-none font-extrabold md:text-[1.1875rem]"
-      >
-        <Marca className="w-10 shrink-0 md:w-12" />
-        <span>
-          Lava Jato <span className="max-sm:block">do Tadeu</span>
-        </span>
-      </a>
-      <p className="ml-auto flex items-center gap-2 leading-tight max-md:max-w-[9em]">
-        <span
-          className={`size-2.5 shrink-0 rounded-full ${loja.aberto ? "bg-open" : "bg-muted-foreground"}`}
-          aria-hidden="true"
-        />
-        {loja.texto}
-      </p>
-      <MapLink className="hidden min-h-12 items-center gap-2 hover:text-primary-strong md:flex">
-        <MapPin className="size-[1.1em]" aria-hidden="true" />
-        Av. Feliciano Sodré, 171
-      </MapLink>
-    </header>
-  );
-}
-
-function Fotos() {
-  return (
-    <section aria-labelledby="fotos" className="pt-[clamp(4rem,9vw,8rem)]">
-      <h2 id="fotos" className="px-page mb-8 text-[clamp(2.125rem,5vw,4.625rem)]">
-        Já estacionaram aqui
-      </h2>
-      <FaixaInfinita rotulo="Fotos de veículos atendidos">
-        {(["porsche", "bmw", "haval", "triton", "yamaha"] as const).map((f) => (
-          <div key={f} className="shrink-0 border-l-6 border-white bg-asphalt-grain px-3.5 py-6">
-            <Foto
-              qual={f}
-              className="aspect-[4/5] h-auto w-[66vw] rounded-lg md:w-[clamp(18rem,27vw,27rem)]"
-            />
-          </div>
-        ))}
-      </FaixaInfinita>
-    </section>
-  );
-}
-
-function Avaliacoes() {
-  const cantoria = REVIEWS.find((r) => r.name === "Sabrina Xavier");
-  return (
-    <section aria-label="Avaliações de clientes">
-      {cantoria && (
-        <blockquote className="px-page py-section bg-primary text-white">
-          <p className="max-w-[24em] text-[clamp(1.6875rem,3.9vw,3.75rem)] leading-[1.14] font-extrabold tracking-[-0.02em] text-pretty">
-            {cantoria.text}
-          </p>
-          <footer className="mt-5 text-xl font-semibold">{cantoria.name}, no Google</footer>
-        </blockquote>
-      )}
-      <div className="px-page py-section">
-        <h2 className="mb-8 text-[clamp(2.125rem,5vw,4.625rem)]">Quem lava aqui volta</h2>
-        <div className="grid gap-x-14 gap-y-9 md:grid-cols-2 lg:grid-cols-4">
-          {REVIEWS.filter((r) => r !== cantoria).map((r) => (
-            <blockquote key={r.name}>
-              <p>{r.text}</p>
-              <footer className="mt-2 font-semibold text-primary-strong">
-                {r.name}, no Google
-              </footer>
-            </blockquote>
-          ))}
-        </div>
-        <p className="mt-8">
-          <a href={MAPS} target="_blank" rel="noreferrer" className="link-line font-semibold">
-            Ver a loja no Google Maps
-          </a>
-        </p>
-      </div>
-    </section>
-  );
-}
-
-function Rodape() {
-  return (
-    <footer className="bg-asphalt-grain px-page py-section text-white">
-      <h2 className="text-[clamp(3rem,10vw,9rem)]">Traz pra cá.</h2>
-      <div className="mt-8 grid gap-x-14 gap-y-6 text-xl md:grid-cols-[2fr_1.4fr_auto]">
-        <MapLink className="link-line justify-self-start">{ADDRESS}</MapLink>
-        <p>
-          Segunda a sábado, {HOURS.opens}h às {HOURS.closesWeekday}h<br />
-          Domingo, {HOURS.opens}h às {HOURS.closesSunday}h
-        </p>
-        <p className="flex flex-col items-start">
-          <a href={WHATSAPP()} target="_blank" rel="noreferrer" className="link-line">
-            {PHONE_DISPLAY}
-          </a>
-          <a href={INSTAGRAM} target="_blank" rel="noreferrer" className="link-line">
-            @lavajatodotadeu
-          </a>
-        </p>
-      </div>
-    </footer>
-  );
-}
-
 function Index() {
   const pedido = usePedido(Route.useLoaderData().agora);
   return (
     <>
-      <ScrollFX />
       <main>
-        <Topo loja={pedido.loja} />
-        <Patio pedido={pedido} />
-        <LavaCarro pedido={pedido} />
-        <Fotos />
-        <Avaliacoes />
-        <BarraDoPedido pedido={pedido} />
+        <Visita pedido={pedido} />
+        <Clientes />
       </main>
       <Rodape />
     </>

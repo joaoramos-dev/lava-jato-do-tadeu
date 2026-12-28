@@ -124,7 +124,7 @@ export function FaixaInfinita({ rotulo, children }: { rotulo: string; children: 
           type="button"
           onClick={() => setPausada((p) => !p)}
           aria-label={pausada ? "Continuar a faixa de fotos" : "Pausar a faixa de fotos"}
-          className="absolute right-4 bottom-4 grid size-12 cursor-pointer place-items-center rounded-lg bg-white text-foreground transition-colors hover:bg-accent md:right-8"
+          className="absolute right-4 bottom-4 grid size-12 cursor-pointer place-items-center bg-white text-background transition-colors hover:bg-white/85 md:right-8"
         >
           {pausada ? (
             <Play className="size-5" aria-hidden="true" />

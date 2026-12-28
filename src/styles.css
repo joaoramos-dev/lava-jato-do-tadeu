@@ -10,8 +10,20 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
-/* Tela em que o carro 3D fica preso enquanto a página rola. */
-@custom-variant palco (@media (min-width: 64rem) and (min-height: 40rem) and (prefers-reduced-motion: no-preference));
+
+/* Bevan inclinada: a letra gorda da placa da loja. Archivo: todo o resto. */
+@font-face {
+  font-family: "Bevan";
+  src: url("./assets/fontes/bevan-it.woff2") format("woff2");
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo";
+  src: url("./assets/fontes/archivo-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
 
 /*
  * Design system definition.
@@ -65,11 +77,9 @@
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
   --color-primary-strong: var(--primary-strong);
-  --color-asphalt: var(--asphalt);
-  --color-sky: var(--sky);
-  --color-sea: var(--sea);
   --color-open: var(--open);
-  --font-sans: "Gabarito", sans-serif;
+  --font-sans: "Archivo", "Arial Nova", Arial, sans-serif;
+  --font-placa: "Bevan", "Rockwell Extra Bold", "Rockwell", serif;
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -81,45 +91,50 @@
 }
 
 :root {
-  --radius: 0.875rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.235 0.012 264);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.235 0.012 264);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.235 0.012 264);
-  --primary: oklch(0.576 0.227 27.1);
-  --primary-strong: oklch(0.497 0.196 27.2);
+  color-scheme: dark;
+  --radius: 0rem;
+  /* A loja: preto das paredes, branco do LED, vermelho da faixa. */
+  --background: oklch(0.145 0.003 286);
+  --foreground: oklch(1 0 0);
+  --card: oklch(0.205 0.004 286);
+  --card-foreground: oklch(1 0 0);
+  --popover: oklch(0.205 0.004 286);
+  --popover-foreground: oklch(1 0 0);
+  --primary: oklch(0.567 0.227 27.6);
+  --primary-strong: oklch(0.497 0.2 27.6);
   --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.951 0.005 248);
-  --secondary-foreground: oklch(0.235 0.012 264);
-  --muted: oklch(0.951 0.005 248);
-  --muted-foreground: oklch(0.42 0.018 261);
-  --accent: oklch(0.91 0.009 248);
-  --accent-foreground: oklch(0.235 0.012 264);
-  --destructive: oklch(0.497 0.196 27.2);
+  --secondary: oklch(0.255 0.005 286);
+  --secondary-foreground: oklch(1 0 0);
+  --muted: oklch(0.205 0.004 286);
+  --muted-foreground: oklch(0.79 0.007 70);
+  --accent: oklch(0.31 0.006 286);
+  --accent-foreground: oklch(1 0 0);
+  --destructive: oklch(0.567 0.227 27.6);
   --destructive-foreground: oklch(1 0 0);
-  --border: oklch(0.91 0.009 248);
-  --input: oklch(0.8 0.012 248);
-  --ring: oklch(0.333 0.068 240);
-  /* Pátio: asfalto e faixas. Céu: a área onde se lava o carro. */
-  --asphalt: oklch(0.419 0.018 261);
-  --sky: oklch(0.867 0.063 229.5);
-  --sea: oklch(0.333 0.068 240);
-  --open: oklch(0.612 0.158 150);
-  --chart-1: oklch(0.576 0.227 27.1);
-  --chart-2: oklch(0.419 0.018 261);
-  --chart-3: oklch(0.867 0.063 229.5);
-  --chart-4: oklch(0.333 0.068 240);
-  --chart-5: oklch(0.612 0.158 150);
-  --sidebar: oklch(0.951 0.005 248);
-  --sidebar-foreground: oklch(0.235 0.012 264);
-  --sidebar-primary: oklch(0.576 0.227 27.1);
+  --border: oklch(0.31 0.006 286);
+  --input: oklch(0.45 0.008 286);
+  --ring: oklch(1 0 0);
+  --open: oklch(0.76 0.18 150);
+  /* Vermelho que se lê sobre preto. */
+  --aceso: oklch(0.67 0.215 27);
+  --chart-1: oklch(0.567 0.227 27.6);
+  --chart-2: oklch(0.79 0.007 70);
+  --chart-3: oklch(0.76 0.18 150);
+  --chart-4: oklch(0.45 0.008 286);
+  --chart-5: oklch(1 0 0);
+  --sidebar: oklch(0.205 0.004 286);
+  --sidebar-foreground: oklch(1 0 0);
+  --sidebar-primary: oklch(0.567 0.227 27.6);
   --sidebar-primary-foreground: oklch(1 0 0);
-  --sidebar-accent: oklch(0.91 0.009 248);
-  --sidebar-accent-foreground: oklch(0.235 0.012 264);
-  --sidebar-border: oklch(0.91 0.009 248);
-  --sidebar-ring: oklch(0.333 0.068 240);
+  --sidebar-accent: oklch(0.31 0.006 286);
+  --sidebar-accent-foreground: oklch(1 0 0);
+  --sidebar-border: oklch(0.31 0.006 286);
+  --sidebar-ring: oklch(1 0 0);
+
+  --topo: 3.5rem;
+  --pista: calc(4rem + env(safe-area-inset-bottom));
+  /* Canto cortado no mesmo ângulo da faixa vermelha da loja. */
+  --corte: polygon(0 0, 100% 0, 100% 62%, calc(100% - 1rem) 100%, 0 100%);
 }
 
 @layer base {
@@ -128,11 +143,8 @@
   }
 
   html {
-    scroll-behavior: smooth;
-  }
-  /* Com o Lenis ligado, é ele quem suaviza. */
-  html.lenis {
-    scroll-behavior: auto;
+    background: var(--color-background);
+    scrollbar-color: oklch(0.45 0.008 286) transparent;
   }
 
   body {
@@ -140,15 +152,7 @@
     color: var(--color-foreground);
     font-family: var(--font-sans);
     font-size: 1.125rem;
-    line-height: 1.5;
-  }
-
-  h1,
-  h2 {
-    font-weight: 800;
-    line-height: 1.02;
-    letter-spacing: -0.02em;
-    text-wrap: balance;
+    line-height: 1.45;
   }
 
   p {
@@ -156,8 +160,8 @@
   }
 
   ::selection {
-    background: oklch(0.91 0.05 20);
-    color: oklch(0.3 0.12 27);
+    background: var(--color-primary);
+    color: white;
   }
 
   :focus-visible {
@@ -168,13 +172,7 @@
 
 /* Margem lateral única da página. */
 @utility px-page {
-  padding-inline: clamp(1rem, 4vw, 4rem);
-}
-@utility py-section {
-  padding-block: clamp(4rem, 9vw, 8rem);
-}
-@utility bg-asphalt-grain {
-  background: var(--asphalt) radial-gradient(oklch(1 0 0 / 7%) 1px, transparent 1.5px) 0 0 / 7px 7px;
+  padding-inline: clamp(1rem, 3vw, 3.5rem);
 }
 @utility link-line {
   display: inline-block;
@@ -184,9 +182,338 @@
   text-underline-offset: 4px;
 }
 
+@layer components {
+  .titulo {
+    /* Palavra comprida diminui até caber na tela em pé. */
+    font: 400
+      min(
+        clamp(2.75rem, min(12.4vw, 13svh), 6.5rem),
+        calc((100vw - 2rem) / (var(--letras, 1) * 0.69))
+      ) /
+      1 var(--font-placa);
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+    padding-bottom: 0.08em;
+  }
+  .titulo-menor {
+    font-size: clamp(2.125rem, min(9.4vw, 9.5svh), 4.75rem);
+  }
+  .texto {
+    margin-top: 0.6rem;
+    max-width: 34em;
+    font-weight: 500;
+  }
+  @media (min-width: 48rem) {
+    .texto {
+      font-size: 1.25rem;
+    }
+  }
+
+  .botao {
+    display: inline-flex;
+    min-height: 3.25rem;
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    padding: 0.75rem 1.75rem 0.75rem 1.5rem;
+    background: var(--color-primary);
+    color: white;
+    font-size: 1.1875rem;
+    font-weight: 700;
+    clip-path: var(--corte);
+    transition: background-color 0.18s;
+  }
+  .botao:hover {
+    background: var(--color-primary-strong);
+  }
+  /* O corte esconderia um contorno por fora. */
+  .botao:focus-visible,
+  .pista-pedir:focus-visible {
+    outline-offset: -6px;
+  }
+  .botao-claro,
+  .botao-claro:hover {
+    background: white;
+    color: oklch(0.145 0.003 286);
+  }
+  .botao-claro:focus-visible {
+    outline-color: var(--color-primary);
+  }
+
+  /* ---- a visita ---- */
+  .trecho {
+    height: var(--altura);
+  }
+  /* Escurece onde há texto. Com o 3D no ar é uma cortina só, parada; sem ele, uma por quadro. */
+  .cortina,
+  .palanque::before {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background:
+      linear-gradient(
+        0deg,
+        oklch(0.12 0.003 286 / 0.94) var(--pista),
+        oklch(0.12 0.003 286 / 0.66) 26%,
+        transparent 54%
+      ),
+      linear-gradient(
+        180deg,
+        oklch(0.12 0.003 286 / 0.82),
+        oklch(0.12 0.003 286 / 0.5) calc(var(--topo) * 0.8),
+        transparent calc(var(--topo) * 2.4)
+      );
+  }
+  .palanque::before {
+    content: "";
+  }
+  [data-aovivo] .palanque::before {
+    display: none;
+  }
+  .cortina-lateral,
+  .palanque-lateral::before {
+    background:
+      linear-gradient(
+        0deg,
+        oklch(0.12 0.003 286 / 0.94) var(--pista),
+        oklch(0.12 0.003 286 / 0.78) 55%,
+        transparent 74%
+      ),
+      linear-gradient(180deg, oklch(0.12 0.003 286 / 0.82), transparent calc(var(--topo) * 2.4));
+  }
+  .cortina-lateral {
+    opacity: 0;
+    transition: opacity 0.5s;
+  }
+  .cortina-lateral[data-acesa] {
+    opacity: 1;
+  }
+  @media (min-width: 64rem) {
+    .cortina-lateral,
+    .palanque-lateral::before {
+      background:
+        linear-gradient(
+          90deg,
+          oklch(0.12 0.003 286 / 0.9),
+          oklch(0.12 0.003 286 / 0.66) 34%,
+          transparent 60%
+        ),
+        linear-gradient(180deg, oklch(0.12 0.003 286 / 0.82), transparent calc(var(--topo) * 2.4));
+    }
+  }
+  .palanque > :not(.quadro, .chao) {
+    position: relative;
+  }
+  .palanque > * {
+    z-index: 2;
+  }
+  .palanque > .quadro {
+    z-index: 0;
+  }
+  .chao {
+    position: absolute;
+    inset: auto 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+    padding: 0 clamp(1rem, 3vw, 3.5rem) calc(var(--pista) + clamp(1.1rem, 3svh, 2.25rem));
+  }
+  @media (min-width: 48rem) {
+    .chao {
+      flex-direction: row;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 2.5rem;
+    }
+  }
+  .quadro {
+    position: absolute;
+    inset: 0;
+    transition:
+      opacity 0.5s,
+      visibility 0.5s;
+  }
+  .quadro img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  [data-aovivo] .quadro {
+    opacity: 0;
+    visibility: hidden;
+  }
+  /* Sem 3D não há o que arrastar nem o que pintar. */
+  .visita:not([data-aovivo]) :is(.dica, .tem-3d) {
+    display: none;
+  }
+  .visita:not([data-aovivo]) .palanque {
+    cursor: auto;
+  }
+
+  /* Régua: a alternativa de teclado ao arraste. */
+  .regua {
+    position: absolute;
+    inset: auto 0 calc(100% + 0.5rem);
+    width: 100%;
+    accent-color: var(--color-primary);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .regua:focus-visible {
+    opacity: 1;
+  }
+
+  .escolha {
+    display: block;
+    cursor: pointer;
+    padding-block: 0.3em;
+    font: 400 clamp(1.25rem, min(5.6vw, 3.5svh), 2.125rem) / 1.12 var(--font-placa);
+  }
+  .escolha span {
+    display: inline-block;
+    padding: 0.06em 0.5em 0.1em 0;
+    transition:
+      background-color 0.18s,
+      padding 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .escolha:hover span {
+    color: var(--aceso);
+  }
+  .escolha :checked + span {
+    background: var(--color-primary);
+    color: white;
+    padding-left: 0.4em;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 0.35em) 100%, 0 100%);
+  }
+  .escolha :focus-visible + span {
+    outline: 3px solid white;
+    outline-offset: 2px;
+    clip-path: none;
+  }
+  .amostra {
+    width: clamp(2.5rem, 10vw, 2.75rem);
+    height: clamp(2.5rem, 10vw, 2.75rem);
+    cursor: pointer;
+    border: 2px solid oklch(1 0 0 / 0.55);
+    border-radius: 50%;
+  }
+  .amostra:has(:checked) {
+    outline: 3px solid white;
+    outline-offset: 3px;
+  }
+  .amostra:has(:focus-visible) {
+    border-color: white;
+    outline: 3px dashed white;
+    outline-offset: 3px;
+  }
+
+  .dia,
+  .veiculo {
+    display: flex;
+    min-height: 3.25rem;
+    cursor: pointer;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: oklch(0.96 0.002 286);
+    color: oklch(0.145 0.003 286);
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+    transition: background-color 0.18s;
+  }
+  .dia {
+    padding-block: 0.55rem;
+  }
+  .dia b {
+    font: 400 clamp(1rem, 4.6vw, 1.5rem) / 1.1 var(--font-placa);
+  }
+  .veiculo {
+    min-height: 3rem;
+    padding-inline: clamp(0.7rem, 2.4vw, 1.1rem);
+    font-size: 1.0625rem;
+  }
+  .dia:hover,
+  .veiculo:hover {
+    background: oklch(0.86 0.004 286);
+  }
+  .dia:has(:checked),
+  .veiculo:has(:checked) {
+    background: var(--color-primary);
+    color: white;
+  }
+  .dia:has(:focus-visible),
+  .veiculo:has(:focus-visible) {
+    outline: 3px solid white;
+    outline-offset: 2px;
+  }
+
+  .pista {
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    display: flex;
+    height: var(--pista);
+    align-items: stretch;
+    margin-top: calc(-1 * var(--pista));
+    padding-bottom: env(safe-area-inset-bottom);
+    /* Não é opaca de propósito: opaca, o Chromium sem GPU apaga a mesma área no topo do 3D. */
+    background: oklch(0.145 0.003 286 / 0.97);
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  .pista ul {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    gap: 1.6rem;
+    overflow-x: auto;
+    padding-inline: clamp(1rem, 3vw, 3.5rem) 1.5rem;
+    scrollbar-width: none;
+    scroll-behavior: smooth;
+  }
+  .pista li {
+    display: flex;
+  }
+  .pista li a {
+    display: flex;
+    align-items: center;
+    border-top: 4px solid transparent;
+    color: var(--color-muted-foreground);
+    white-space: nowrap;
+    transition: color 0.18s;
+  }
+  .pista li a:hover {
+    color: white;
+  }
+  .pista li a[aria-current] {
+    border-color: var(--color-primary);
+    color: white;
+  }
+  .pista li a:focus-visible {
+    outline-offset: -4px;
+  }
+  .pista-pedir {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    padding-inline: 1.25rem clamp(1.25rem, 3vw, 3.5rem);
+    background: var(--color-primary);
+    font-weight: 700;
+    clip-path: polygon(0.9rem 0, 100% 0, 100% 100%, 0 100%);
+    transition: background-color 0.18s;
+  }
+  .pista-pedir:hover {
+    background: var(--color-primary-strong);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
+  .trecho {
+    height: 100svh;
   }
   *,
   *::before,
@@ -194,4 +521,18 @@
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* O degrau inclinado da faixa vermelha, igual ao da parede da loja. */
+.rodape {
+  --degrau: clamp(2.5rem, 7vw, 6rem);
+  padding-block: calc(var(--degrau) + clamp(3rem, 8svh, 6rem)) clamp(3rem, 8svh, 6rem);
+  clip-path: polygon(
+    0 0,
+    38% 0,
+    calc(38% + var(--degrau)) var(--degrau),
+    100% var(--degrau),
+    100% 100%,
+    0 100%
+  );
 }

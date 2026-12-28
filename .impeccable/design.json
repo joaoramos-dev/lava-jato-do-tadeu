@@ -1,0 +1,258 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-28T16:40:00Z",
+  "title": "Design System: Lava Jato do Tadeu",
+  "extensions": {
+    "colorMeta": {
+      "preto-parede": {
+        "role": "neutral",
+        "displayName": "Preto da parede",
+        "canonical": "oklch(0.145 0.003 286)",
+        "tonalRamp": [
+          "oklch(0.15 0.002 286)",
+          "oklch(0.27 0.004 286)",
+          "oklch(0.38 0.005 286)",
+          "oklch(0.5 0.006 286)",
+          "oklch(0.62 0.006 286)",
+          "oklch(0.74 0.004 286)",
+          "oklch(0.85 0.002 286)",
+          "oklch(0.95 0.001 286)"
+        ]
+      },
+      "branco-led": {
+        "role": "neutral",
+        "displayName": "Branco do LED",
+        "canonical": "oklch(1 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0.0 0)",
+          "oklch(0.27 0.0 0)",
+          "oklch(0.38 0.0 0)",
+          "oklch(0.5 0 0)",
+          "oklch(0.62 0 0)",
+          "oklch(0.74 0.0 0)",
+          "oklch(0.85 0.0 0)",
+          "oklch(0.95 0.0 0)"
+        ]
+      },
+      "vermelho-faixa": {
+        "role": "primary",
+        "displayName": "Vermelho da faixa",
+        "canonical": "oklch(0.567 0.227 27.6)",
+        "tonalRamp": [
+          "oklch(0.15 0.075 27.6)",
+          "oklch(0.27 0.129 27.6)",
+          "oklch(0.38 0.183 27.6)",
+          "oklch(0.5 0.215 27.6)",
+          "oklch(0.62 0.215 27.6)",
+          "oklch(0.74 0.15 27.6)",
+          "oklch(0.85 0.086 27.6)",
+          "oklch(0.95 0.032 27.6)"
+        ]
+      },
+      "vermelho-fundo": {
+        "role": "primary",
+        "displayName": "Vermelho fundo",
+        "canonical": "oklch(0.497 0.2 27.6)",
+        "tonalRamp": [
+          "oklch(0.15 0.07 27.6)",
+          "oklch(0.27 0.12 27.6)",
+          "oklch(0.38 0.17 27.6)",
+          "oklch(0.5 0.2 27.6)",
+          "oklch(0.62 0.2 27.6)",
+          "oklch(0.74 0.14 27.6)",
+          "oklch(0.85 0.08 27.6)",
+          "oklch(0.95 0.03 27.6)"
+        ]
+      },
+      "vermelho-aceso": {
+        "role": "primary",
+        "displayName": "Vermelho aceso",
+        "canonical": "oklch(0.67 0.215 27)",
+        "tonalRamp": [
+          "oklch(0.15 0.075 27)",
+          "oklch(0.27 0.129 27)",
+          "oklch(0.38 0.183 27)",
+          "oklch(0.5 0.215 27)",
+          "oklch(0.62 0.215 27)",
+          "oklch(0.74 0.15 27)",
+          "oklch(0.85 0.086 27)",
+          "oklch(0.95 0.032 27)"
+        ]
+      },
+      "placa-clara": {
+        "role": "neutral",
+        "displayName": "Placa clara",
+        "canonical": "oklch(0.96 0.002 286)",
+        "tonalRamp": [
+          "oklch(0.15 0.001 286)",
+          "oklch(0.27 0.002 286)",
+          "oklch(0.38 0.003 286)",
+          "oklch(0.5 0.004 286)",
+          "oklch(0.62 0.004 286)",
+          "oklch(0.74 0.003 286)",
+          "oklch(0.85 0.002 286)",
+          "oklch(0.95 0.001 286)"
+        ]
+      },
+      "cinza-apoio": {
+        "role": "neutral",
+        "displayName": "Cinza de apoio",
+        "canonical": "oklch(0.79 0.007 70)",
+        "tonalRamp": [
+          "oklch(0.15 0.002 70)",
+          "oklch(0.27 0.004 70)",
+          "oklch(0.38 0.006 70)",
+          "oklch(0.5 0.007 70)",
+          "oklch(0.62 0.007 70)",
+          "oklch(0.74 0.005 70)",
+          "oklch(0.85 0.003 70)",
+          "oklch(0.95 0.001 70)"
+        ]
+      },
+      "verde-aberto": {
+        "role": "status",
+        "displayName": "Verde aberto",
+        "canonical": "oklch(0.76 0.18 150)",
+        "tonalRamp": [
+          "oklch(0.15 0.059 150)",
+          "oklch(0.27 0.102 150)",
+          "oklch(0.38 0.145 150)",
+          "oklch(0.5 0.17 150)",
+          "oklch(0.62 0.17 150)",
+          "oklch(0.74 0.119 150)",
+          "oklch(0.85 0.068 150)",
+          "oklch(0.95 0.026 150)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Nome da parada",
+        "purpose": "Título de cada parada."
+      },
+      "headline": {
+        "displayName": "Pergunta",
+        "purpose": "Recepção, entrega e avaliações."
+      },
+      "title": {
+        "displayName": "Serviço",
+        "purpose": "Lista de serviços na recepção."
+      },
+      "body": {
+        "displayName": "Frase",
+        "purpose": "Uma frase por parada."
+      },
+      "label": {
+        "displayName": "Atalho",
+        "purpose": "Pista de serviços."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "estado",
+        "value": "0.18s",
+        "purpose": "Troca de cor em botões e opções."
+      },
+      {
+        "name": "escolha",
+        "value": "0.22s cubic-bezier(0.2, 0.8, 0.2, 1)",
+        "purpose": "Serviço escolhido na recepção."
+      },
+      {
+        "name": "corte",
+        "value": "clip-path em ângulo ligado à rolagem",
+        "purpose": "Entrada e saída do texto de cada parada."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "md",
+        "value": "48rem"
+      },
+      {
+        "name": "lg",
+        "value": "64rem"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Botão",
+      "kind": "button",
+      "refersTo": "botao",
+      "description": "Ação principal.",
+      "html": "<button class=\"ds-botao\">Pedir horário</button>",
+      "css": ".ds-botao{display:inline-flex;min-height:3.25rem;align-items:center;justify-content:center;padding:.75rem 1.75rem .75rem 1.5rem;border:0;font:700 1.1875rem Archivo,Arial,sans-serif;cursor:pointer;clip-path:polygon(0 0,100% 0,100% 62%,calc(100% - 1rem) 100%,0 100%);transition:background-color .18s;background:var(--primary);color:#fff}.ds-botao:hover,.ds-botao:active{background:var(--primary-strong)}.ds-botao:focus-visible{outline:3px solid #fff;outline-offset:-6px}"
+    },
+    {
+      "name": "Botão claro",
+      "kind": "button",
+      "refersTo": "botao-claro",
+      "description": "Ação sobre o rodapé vermelho.",
+      "html": "<button class=\"ds-botao-claro\">Traçar rota</button>",
+      "css": ".ds-botao-claro{display:inline-flex;min-height:3.25rem;align-items:center;justify-content:center;padding:.75rem 1.75rem .75rem 1.5rem;border:0;font:700 1.1875rem Archivo,Arial,sans-serif;cursor:pointer;clip-path:polygon(0 0,100% 0,100% 62%,calc(100% - 1rem) 100%,0 100%);transition:background-color .18s;background:#fff;color:var(--background)}.ds-botao-claro:hover,.ds-botao-claro:active{background:#fff}.ds-botao-claro:focus-visible{outline:3px solid var(--primary);outline-offset:-6px}"
+    },
+    {
+      "name": "Dia",
+      "kind": "input",
+      "refersTo": "dia",
+      "description": "Escolha do dia na entrega.",
+      "html": "<label class=\"ds-dia\"><input type=\"radio\" name=\"ds-dia\" checked><b>qua</b><span>30/12</span></label>",
+      "css": ".ds-dia{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;width:6.5rem;min-height:3.25rem;padding-block:.55rem;background:oklch(.96 .002 286);color:var(--background);font:600 .875rem/1.2 Archivo,Arial,sans-serif;cursor:pointer}.ds-dia input{position:absolute;opacity:0}.ds-dia b{font:400 1.5rem/1.1 Bevan,Rockwell,serif}.ds-dia:hover{background:oklch(.86 .004 286)}.ds-dia:has(:checked),.ds-dia:active{background:var(--primary);color:#fff}.ds-dia:has(:focus-visible){outline:3px solid #fff;outline-offset:2px}"
+    },
+    {
+      "name": "Serviço na recepção",
+      "kind": "input",
+      "description": "Lista em que a pessoa monta o pedido.",
+      "html": "<label class=\"ds-escolha\"><input type=\"checkbox\" checked><span>Polimento</span></label>",
+      "css": ".ds-escolha{display:block;font:400 2rem/1.12 Bevan,Rockwell,serif;color:#fff;cursor:pointer}.ds-escolha input{position:absolute;opacity:0}.ds-escolha span{display:inline-block;padding:.06em .5em .1em 0}.ds-escolha:hover span,.ds-escolha:active span{color:var(--aceso)}.ds-escolha :checked+span{background:var(--primary);color:#fff;padding-left:.4em;clip-path:polygon(0 0,100% 0,calc(100% - .35em) 100%,0 100%)}.ds-escolha :focus-visible+span{outline:3px solid #fff;outline-offset:2px;clip-path:none}"
+    },
+    {
+      "name": "Pista",
+      "kind": "nav",
+      "description": "Atalhos presos embaixo.",
+      "html": "<nav class=\"ds-pista\"><a href=\"#\" aria-current=\"true\">Lavagem</a><a href=\"#\">Polimento</a><a class=\"ds-pedir\" href=\"#\">Pedir horário</a></nav>",
+      "css": ".ds-pista{display:flex;height:4rem;gap:1.6rem;padding-left:1.5rem;background:var(--background);font:600 1rem Archivo,Arial,sans-serif}.ds-pista a{display:flex;align-items:center;border-top:4px solid transparent;color:var(--muted-foreground);text-decoration:none}.ds-pista a:hover,.ds-pista a:active{color:#fff}.ds-pista a[aria-current]{border-color:var(--primary);color:#fff}.ds-pista a:focus-visible{outline:3px solid #fff;outline-offset:-4px}.ds-pista .ds-pedir{margin-left:auto;padding-inline:1.25rem;border:0;background:var(--primary);color:#fff;font-weight:700;clip-path:polygon(.9rem 0,100% 0,100% 100%,0 100%)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "A visita",
+    "overview": "O site é a loja. A cena ocupa a tela inteira e o texto fica embaixo, sobre o chão escuro. Quem rola anda pela loja; quem arrasta usa a ferramenta.\n\nAs cores, a letra e o corte dos botões vêm da loja de verdade: parede preta, faixa vermelha em ângulo, LED branco em zigue-zague, letra gorda inclinada da placa.",
+    "keyCharacteristics": [
+      "Cena em tela cheia, interface mínima",
+      "Uma linha entre antes e depois em todo serviço",
+      "Vermelho só para agir e para o que está escolhido",
+      "Canto cortado, nunca arredondado"
+    ],
+    "rules": [
+      {
+        "name": "The Cor do Serviço Rule",
+        "body": "Qualquer outra cor vem da cena: branco da espuma, roxo do descontaminante, amarelo do pano, cor do carro escolhida pela pessoa. A interface não as repete.",
+        "section": "colors"
+      },
+      {
+        "name": "The Placa Rule",
+        "body": "Bevan é a voz da placa: nomes, perguntas e dias. Frases e botões são Archivo.",
+        "section": "typography"
+      }
+    ],
+    "dos": [
+      "Do mostrar o serviço acontecendo antes de descrevê-lo.",
+      "Do manter \"Pedir horário\" ao alcance em toda parada.",
+      "Do entregar os quadros parados, na mesma ordem, a quem reduz movimento ou não tem 3D.",
+      "Do refazer os quadros parados quando a cena mudar."
+    ],
+    "donts": [
+      "Don't apresentar a cena 3D como carro atendido. Carro atendido é foto.",
+      "Don't arredondar cantos nem pôr sombra na interface.",
+      "Don't abrir uma segunda cena 3D na página.",
+      "Don't animar entrada de texto fora do corte em ângulo que já existe."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "ef2c8e77b0146fb9d036c40196c7b5e52f8d31a594b6ca10c072935c0bddebda"
+  }
+}

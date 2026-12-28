@@ -26,4 +26,4 @@ Pedir horário alcançável em qualquer ponto. Atalho para cada serviço. Movime
 
 ## Em aberto
 
-Aprovação do contrato pelo dono. Moto: entra como segundo veículo depois do carro. Atendimento em domicílio, Loja 4, 1º de janeiro e preços.
+Contrato aprovado pelo dono em 28/12/2026. Moto: entra como segundo veículo depois do carro. Atendimento em domicílio, Loja 4, 1º de janeiro e preços.

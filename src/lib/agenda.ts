@@ -5,71 +5,75 @@
 import { HOURS, WHATSAPP } from "@/components/site/data";
 
 export type Veiculo = "carro" | "moto";
-export type Parte = "fora" | "dentro" | "motor" | "pintura";
-export type Servico = { id: string; nome: string; pedido: string; desc: string; parte: Parte };
+export type Servico = {
+  id: string;
+  nome: string;
+  /** nome curto, para a pista de atalhos e o resumo */
+  curto: string;
+  /** como entra na mensagem do WhatsApp */
+  pedido: string;
+  desc: string;
+  soCarro?: true;
+};
 
-export const PARTES: { id: Parte; nome: string }[] = [
-  { id: "fora", nome: "Por fora" },
-  { id: "dentro", nome: "Por dentro" },
-  { id: "motor", nome: "Motor" },
-  { id: "pintura", nome: "Pintura" },
-];
-
-export const SERVICOS: [Servico, ...Servico[]] = [
+/** Na ordem em que o carro passa por eles na visita. */
+export const SERVICOS = [
   {
     id: "lavagem",
     nome: "Lavagem detalhada",
+    curto: "Lavagem",
     pedido: "uma lavagem",
     desc: "Lavagem minuciosa de cada detalhe, de carros a motos.",
-    parte: "fora",
-  },
-  {
-    id: "interior",
-    nome: "Limpeza por dentro",
-    pedido: "uma limpeza por dentro",
-    desc: "Bancos, carpetes, painel e forros limpos e renovados.",
-    parte: "dentro",
-  },
-  {
-    id: "motor",
-    nome: "Lavagem de motor",
-    pedido: "uma lavagem de motor",
-    desc: "Limpeza cuidadosa do cofre do motor com produtos adequados.",
-    parte: "motor",
-  },
-  {
-    id: "polimento",
-    nome: "Polimento",
-    pedido: "um polimento",
-    desc: "Remove riscos superficiais e devolve brilho e profundidade à cor.",
-    parte: "pintura",
-  },
-  {
-    id: "cristalizacao",
-    nome: "Cristalização",
-    pedido: "uma cristalização",
-    desc: "Protege a pintura, com efeito espelhado e acabamento uniforme.",
-    parte: "pintura",
-  },
-  {
-    id: "vitrificacao",
-    nome: "Vitrificação",
-    pedido: "uma vitrificação",
-    desc: "Camada de proteção que realça o brilho e facilita a limpeza do dia a dia.",
-    parte: "pintura",
   },
   {
     id: "descontaminacao",
     nome: "Descontaminação",
+    curto: "Descontaminação",
     pedido: "uma descontaminação de pintura",
     desc: "Remove resíduos grudados e chuva ácida e prepara a superfície.",
-    parte: "pintura",
   },
-];
+  {
+    id: "polimento",
+    nome: "Polimento",
+    curto: "Polimento",
+    pedido: "um polimento",
+    desc: "Remove riscos superficiais e devolve brilho e profundidade à cor.",
+  },
+  {
+    id: "cristalizacao",
+    nome: "Cristalização",
+    curto: "Cristalização",
+    pedido: "uma cristalização",
+    desc: "Protege a pintura, com efeito espelhado e acabamento uniforme.",
+  },
+  {
+    id: "vitrificacao",
+    nome: "Vitrificação",
+    curto: "Vitrificação",
+    pedido: "uma vitrificação",
+    desc: "Camada de proteção que realça o brilho e facilita a limpeza do dia a dia.",
+  },
+  {
+    id: "motor",
+    nome: "Lavagem de motor",
+    curto: "Motor",
+    pedido: "uma lavagem de motor",
+    desc: "Limpeza cuidadosa do cofre do motor com produtos adequados.",
+  },
+  {
+    id: "interior",
+    nome: "Limpeza por dentro",
+    curto: "Por dentro",
+    pedido: "uma limpeza por dentro",
+    desc: "Bancos, carpetes, painel e forros limpos e renovados.",
+    soCarro: true,
+  },
+] as const satisfies readonly Servico[];
+export type ServicoId = (typeof SERVICOS)[number]["id"];
 
 /** Moto não tem interior; o resto vale para os dois. */
 export const servicosPara = (veiculo: Veiculo) =>
-  SERVICOS.filter((s) => veiculo === "carro" || s.parte !== "dentro");
+  SERVICOS.filter((s) => veiculo === "carro" || !("soCarro" in s));
 
 export type Dia = {
   /** data em ISO, estável entre renderizações */
@@ -139,9 +143,11 @@ export function proximosDias(agora: number): [Dia, ...Dia[]] {
   return [dia(primeiro), ...[1, 2, 3, 4, 5, 6].map((n) => dia(primeiro + n))];
 }
 
-export type Pedido = { servico: Servico; veiculo: Veiculo; dia: Dia };
+export type Pedido = { servicos: readonly Servico[]; veiculo: Veiculo; dia: Dia };
 
-export const mensagem = ({ servico, veiculo, dia }: Pedido) =>
-  `Olá! Quero agendar ${servico.pedido} para ${veiculo === "moto" ? "a minha moto" : "o meu carro"} ${dia.frase}. Qual o valor e quais horários vocês têm?`;
+const lista = new Intl.ListFormat("pt-BR", { type: "conjunction" });
+
+export const mensagem = ({ servicos, veiculo, dia }: Pedido) =>
+  `Olá! Quero agendar ${lista.format(servicos.map((s) => s.pedido)) || "um horário"} para ${veiculo === "moto" ? "a minha moto" : "o meu carro"} ${dia.frase}. Qual o valor e quais horários vocês têm?`;
 
 export const linkDoPedido = (p: Pedido) => WHATSAPP(mensagem(p));

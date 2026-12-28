@@ -1,0 +1,101 @@
+import "lenis/dist/lenis.css";
+import { type RefObject, useEffect } from "react";
+import type { Passeio } from "./passeio";
+
+/**
+ * Lenis suaviza a rolagem da página. ScrollTrigger mede cada [data-parada]: a parte em que
+ * ela fica presa na tela é o serviço; a última altura de tela é o caminho até a seguinte.
+ * Quem prende é o CSS (sticky), para o layout não saltar. O texto abre e fecha num corte
+ * inclinado como a faixa vermelha da loja.
+ */
+export function useRolagem(raiz: RefObject<HTMLElement | null>, passeio: Passeio) {
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let desfazer = () => {};
+    let cancelado = false;
+
+    void (async () => {
+      const [{ gsap }, { ScrollTrigger }, { default: Lenis }] = await Promise.all([
+        import("gsap"),
+        import("gsap/ScrollTrigger"),
+        import("lenis"),
+      ]);
+      if (cancelado || !raiz.current) return;
+      gsap.registerPlugin(ScrollTrigger);
+
+      const lenis = new Lenis({ duration: 1.1, smoothWheel: true, anchors: true });
+      lenis.on("scroll", ScrollTrigger.update);
+      const quadro = (t: number) => lenis.raf(t * 1000);
+      gsap.ticker.add(quadro);
+      gsap.ticker.lagSmoothing(0);
+
+      const contexto = gsap.context(() => {
+        const paradas = gsap.utils.toArray<HTMLElement>("[data-parada]");
+        paradas.forEach((el, i) => {
+          const ultima = i === paradas.length - 1;
+          const medir = (st: { progress: number }) => {
+            const tela = window.innerHeight;
+            const presa = Math.max(1, el.offsetHeight - tela);
+            const andou = st.progress * el.offsetHeight;
+            passeio.rolar(
+              i,
+              Math.min(1, andou / presa),
+              ultima ? 0 : Math.min(1, Math.max(0, (andou - presa) / tela)),
+            );
+          };
+          ScrollTrigger.create({
+            trigger: el,
+            start: "top top",
+            end: "bottom top",
+            onUpdate: medir,
+            onToggle: (st) => st.isActive && medir(st),
+          });
+          const bloco = el.querySelector("[data-bloco]");
+          if (!bloco) return;
+          const [fechado, aberto, passou] = [
+            "polygon(-20% -10%, -20% -10%, -45% 125%, -45% 125%)",
+            "polygon(-20% -10%, 130% -10%, 105% 125%, -45% 125%)",
+            "polygon(130% -10%, 130% -10%, 105% 125%, 105% 125%)",
+          ];
+          if (i > 0)
+            gsap.fromTo(
+              bloco,
+              { clipPath: fechado },
+              {
+                clipPath: aberto,
+                ease: "none",
+                scrollTrigger: { trigger: el, start: "top 40%", end: "top top", scrub: true },
+              },
+            );
+          if (!ultima)
+            gsap.fromTo(
+              bloco,
+              { clipPath: aberto },
+              {
+                clipPath: passou,
+                ease: "none",
+                immediateRender: false,
+                scrollTrigger: {
+                  trigger: el,
+                  start: "bottom bottom",
+                  end: "bottom 64%",
+                  scrub: true,
+                },
+              },
+            );
+        });
+      }, raiz.current);
+
+      desfazer = () => {
+        contexto.revert();
+        gsap.ticker.remove(quadro);
+        lenis.destroy();
+      };
+    })();
+
+    return () => {
+      cancelado = true;
+      desfazer();
+    };
+  }, [raiz, passeio]);
+}

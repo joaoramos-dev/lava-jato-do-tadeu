@@ -50,14 +50,21 @@ describe("próximos dias", () => {
 describe("mensagem do WhatsApp", () => {
   const dias = proximosDias(em("2026-12-27T10:00:00"));
   it("leva serviço, veículo e dia", () => {
-    const pedido = { servico: SERVICOS[0], veiculo: "carro" as const, dia: dias[2]! };
+    const pedido = { servicos: [SERVICOS[0]], veiculo: "carro" as const, dia: dias[2]! };
     expect(mensagem(pedido)).toBe(
       "Olá! Quero agendar uma lavagem para o meu carro na terça (29/12). Qual o valor e quais horários vocês têm?",
     );
     expect(new URL(linkDoPedido(pedido)).searchParams.get("text")).toBe(mensagem(pedido));
   });
+  it("junta vários serviços numa frase só e aceita pedido sem serviço", () => {
+    const base = { veiculo: "carro" as const, dia: dias[2]! };
+    expect(mensagem({ ...base, servicos: [SERVICOS[0], SERVICOS[2], SERVICOS[5]] })).toContain(
+      "agendar uma lavagem, um polimento e uma lavagem de motor para o meu carro",
+    );
+    expect(mensagem({ ...base, servicos: [] })).toContain("agendar um horário para o meu carro");
+  });
   it("usa o artigo certo no fim de semana e para moto", () => {
-    expect(mensagem({ servico: SERVICOS[0], veiculo: "moto", dia: dias[6]! })).toContain(
+    expect(mensagem({ servicos: [SERVICOS[0]], veiculo: "moto", dia: dias[6]! })).toContain(
       "para a minha moto no sábado (02/01)",
     );
   });

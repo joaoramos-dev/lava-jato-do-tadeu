@@ -1,22 +1,22 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   linkDoPedido,
   proximosDias,
+  type ServicoId,
   servicosPara,
-  SERVICOS,
   situacao,
   type Veiculo,
 } from "@/lib/agenda";
 
 /**
- * O pedido em montagem. Garante que a escolha é sempre válida: trocar para moto larga
- * a limpeza interna, e um dia que já passou volta para o primeiro disponível.
+ * O pedido em montagem. Garante que a escolha é sempre válida: moto não leva limpeza
+ * por dentro, e um dia que já passou volta para o primeiro disponível.
  * `inicial` vem do servidor para o primeiro desenho bater com o HTML recebido.
  */
 export function usePedido(inicial: number) {
   const [agora, setAgora] = useState(inicial);
   const [veiculo, setVeiculo] = useState<Veiculo>("carro");
-  const [servicoId, setServico] = useState(SERVICOS[0].id);
+  const [escolhidos, setEscolhidos] = useState<ReadonlySet<ServicoId>>(new Set());
   const [diaId, setDia] = useState("");
 
   useEffect(() => {
@@ -25,21 +25,31 @@ export function usePedido(inicial: number) {
     return () => clearInterval(t);
   }, []);
 
+  /** põe o serviço no pedido ou tira */
+  const alternar = useCallback(
+    (id: ServicoId) =>
+      setEscolhidos((antes) => {
+        const depois = new Set(antes);
+        if (!depois.delete(id)) depois.add(id);
+        return depois;
+      }),
+    [],
+  );
+
   const dias = proximosDias(agora);
-  const servicos = servicosPara(veiculo);
-  const servico = servicos.find((s) => s.id === servicoId) ?? SERVICOS[0];
+  const servicos = servicosPara(veiculo).filter((s) => escolhidos.has(s.id));
   const dia = dias.find((d) => d.id === diaId) ?? dias[0];
 
   return {
     veiculo,
-    servico,
+    /** os escolhidos, na ordem da visita */
+    servicos,
     dia,
     dias,
-    servicos,
     loja: situacao(agora),
-    link: linkDoPedido({ servico, veiculo, dia }),
+    link: linkDoPedido({ servicos, veiculo, dia }),
+    alternar,
     setVeiculo,
-    setServico,
     setDia,
   };
 }
