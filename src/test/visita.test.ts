@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { criarPasseio } from "@/components/site/visita/passeio";
+import { criarPasseio, seguir } from "@/components/site/visita/passeio";
 import {
   daRolagem,
   estado,
@@ -77,6 +77,48 @@ describe("passeio", () => {
     expect(p.alvo.feito[4]).toBe(0.9);
     p.rolar(4, 0.6, 0);
     expect(p.alvo.feito[4]).toBeCloseTo(daRolagem(0.6));
+  });
+  describe("o ritmo da ferramenta", () => {
+    const quadro = 1 / 60;
+    const embalo = () => {
+      const p = criarPasseio();
+      p.rolar(4, 0, 0);
+      const v = { lugar: 4, feito: [...p.alvo.feito] };
+      return { p, v };
+    };
+    it("um gesto forte não faz o serviço num piscar de olhos", () => {
+      const { p, v } = embalo();
+      p.rolar(4, 1, 0);
+      let segundos = 0;
+      while ((v.feito[4] ?? 0) < 0.9) {
+        seguir(v, p, quadro);
+        segundos += quadro;
+      }
+      expect(segundos).toBeGreaterThan(1.5);
+      expect(segundos).toBeLessThan(3);
+    });
+    it("a câmera leva mais de um segundo de um serviço ao outro", () => {
+      const { p, v } = embalo();
+      p.rolar(5, 0, 0);
+      let segundos = 0;
+      while (v.lugar < 4.95) {
+        seguir(v, p, quadro);
+        segundos += quadro;
+      }
+      expect(segundos).toBeGreaterThan(1);
+    });
+    it("na mão, a ferramenta acompanha o mouse", () => {
+      const { p, v } = embalo();
+      p.mover(4, 0.9);
+      for (let t = 0; t < 0.3; t += quadro) seguir(v, p, quadro);
+      expect(v.feito[4]).toBeGreaterThan(0.8);
+    });
+    it("um atalho para longe não atravessa a visita inteira", () => {
+      const { p, v } = embalo();
+      p.rolar(9, 0, 0);
+      seguir(v, p, quadro);
+      expect(v.lugar).toBe(9);
+    });
   });
   it("paradas que ficaram para trás estão prontas e as da frente ainda não", () => {
     const p = criarPasseio();

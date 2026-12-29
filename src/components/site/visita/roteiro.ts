@@ -19,6 +19,11 @@ export type Parada = (typeof PARADAS)[number];
 /** As paradas em que uma ferramenta trabalha, na ordem em que o carro passa por elas. */
 export type Oficio = Exclude<Parada, "chegada" | "recepcao" | "entrega">;
 
+export const ehOficio = (p: Parada): p is Oficio =>
+  p !== "chegada" && p !== "recepcao" && p !== "entrega";
+/** Alturas de tela que a página rola em cada serviço, contando a que leva ao seguinte. */
+export const TELAS = { mouse: 2.5, toque: 4 };
+
 export const indice = (p: Parada) => PARADAS.indexOf(p);
 
 export type Vec = readonly [number, number, number];
@@ -285,10 +290,12 @@ export type Estado = ReturnType<typeof estado>;
 export function ferramenta({ lugar }: Momento): { oficio: Oficio; presente: number } | undefined {
   const i = Math.round(lugar);
   const p = PARADAS[i];
-  if (!p || p === "chegada" || p === "recepcao" || p === "entrega") return undefined;
+  if (!p || !ehOficio(p)) return undefined;
   const presente = 1 - suave(0.08, 0.32, Math.abs(lugar - i));
   return presente > 0 ? { oficio: p, presente } : undefined;
 }
 
 /** Quanto do serviço a rolagem já fez. Começa com a linha à vista, para mostrar o antes e o depois. */
-export const daRolagem = (preso: number) => misturar(0.24, 1, limitar(preso / 0.9));
+export const COMECO = 0.24;
+export const FIM = 0.9;
+export const daRolagem = (preso: number) => misturar(COMECO, 1, limitar(preso / FIM));

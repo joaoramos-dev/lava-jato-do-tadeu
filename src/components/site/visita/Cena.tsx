@@ -12,7 +12,6 @@ import {
   Group,
   InstancedBufferAttribute,
   InstancedMesh,
-  MathUtils,
   Matrix4,
   Mesh,
   Object3D,
@@ -62,11 +61,16 @@ import {
   criarTubos,
   ehPeca,
 } from "./materiais";
-import type { Passeio } from "./passeio";
+import { type Passeio, seguir } from "./passeio";
 import { estado, ferramenta, linha, olhar, PARADAS, suave } from "./roteiro";
 
 const CIMA = new Vector3(0, 1, 0);
 const CEU = new Color("#aebfca");
+
+const TEXTURAS_DA_LOJA = [luzLojaUrl, luzPisoUrl, placaUrl, ruaUrl];
+// Tudo começa a baixar junto, e não um arquivo depois do outro.
+for (const url of [carroUrl, lojaUrl, pecasUrl]) useMalhas.preload(url);
+for (const url of [TEXTURAS_DA_LOJA, placaUrl, ruaUrl]) useLoader.preload(TextureLoader, url);
 
 /** O momento atual da visita, que persegue o alvo do passeio. */
 type Quadro = { tempo: number; lugar: number; feito: number[] };
@@ -74,12 +78,12 @@ type Quadro = { tempo: number; lugar: number; feito: number[] };
 function Loja({ controles }: { controles: Controles }) {
   const { gl, scene } = useThree();
   const malhas = useMalhas(lojaUrl);
-  const [luzLoja, luzPiso, placa, rua] = useLoader(TextureLoader, [
-    luzLojaUrl,
-    luzPisoUrl,
-    placaUrl,
-    ruaUrl,
-  ]) as [Texture, Texture, Texture, Texture];
+  const [luzLoja, luzPiso, placa, rua] = useLoader(TextureLoader, TEXTURAS_DA_LOJA) as [
+    Texture,
+    Texture,
+    Texture,
+    Texture,
+  ];
 
   const loja = useMemo(() => {
     for (const t of [luzLoja, luzPiso, placa, rua]) {
@@ -392,7 +396,7 @@ function Ferramentas({
 }
 
 function Visita({ passeio, aoFicarPronto }: CenaProps) {
-  const { gl, scene, camera, size, invalidate, setDpr } = useThree();
+  const { gl, scene, camera, size, invalidate, setDpr, setFrameloop } = useThree();
   const controles = useMemo(criarControles, []);
   const malhas = useMalhas(carroUrl);
   const placa = useLoader(TextureLoader, placaUrl);
@@ -438,11 +442,15 @@ function Visita({ passeio, aoFicarPronto }: CenaProps) {
     };
   }, [malhas, placa, rua, controles]);
 
-  // Prepara os materiais que ainda não apareceram, para a rolagem não engasgar neles.
-  const aoCarregar = useCallback(() => {
-    gl.compile(scene, camera);
-    invalidate();
-  }, [gl, scene, camera, invalidate]);
+  // Prepara os materiais fora da linha principal: a página continua rolando enquanto isso. A
+  // cena só começa a desenhar depois, e as ferramentas passam por aqui quando chegam.
+  const preparar = useCallback(() => {
+    void gl.compileAsync(scene, camera).then(() => {
+      setFrameloop("demand");
+      invalidate();
+    });
+  }, [gl, scene, camera, invalidate, setFrameloop]);
+  useEffect(preparar, [preparar]);
 
   useEffect(() => () => controles.soltar(), [controles]);
   useEffect(() => passeio.ouvir(invalidate), [passeio, invalidate]);
@@ -450,15 +458,7 @@ function Visita({ passeio, aoFicarPronto }: CenaProps) {
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
     const v = atual.current;
-    const { alvo } = passeio;
-    let anda = false;
-    const persegue = (de: number, para: number, ritmo: number) => {
-      if (Math.abs(de - para) < 0.0003) return para;
-      anda = true;
-      return MathUtils.damp(de, para, ritmo, dt);
-    };
-    v.lugar = Math.abs(v.lugar - alvo.lugar) > 1.6 ? alvo.lugar : persegue(v.lugar, alvo.lugar, 9);
-    v.feito = v.feito.map((f, i) => persegue(f, alvo.feito[i] ?? 0, 7));
+    let anda = seguir(v, passeio, dt);
 
     const uso = ferramenta(v);
     const viva =
@@ -566,7 +566,7 @@ function Visita({ passeio, aoFicarPronto }: CenaProps) {
             controles={controles}
             toque={toque}
             quadro={ferramentas}
-            aoCarregar={aoCarregar}
+            aoCarregar={preparar}
           />
         </Suspense>
       </group>
@@ -580,7 +580,7 @@ export default function Cena(props: CenaProps) {
   return (
     <Canvas
       aria-hidden="true"
-      frameloop="demand"
+      frameloop="never"
       dpr={[1, 1.75]}
       camera={{ fov: 50, near: 0.04, far: 45 }}
       gl={{ antialias: true, powerPreference: "high-performance" }}

@@ -34,4 +34,4 @@ São os roteiros de trabalho como foram usados: Python com `bpy` (Blender 5), nu
 | `public/compartilhar.jpg`      | captura da lavagem com o nome da loja                 |
 | `public/fotos/`                | fotos reais de clientes, vindas do projeto no Lovable |
 
-Se a cena mudar, refaça os quadros: eles aparecem enquanto o 3D carrega e no lugar dele.
+Se a cena mudar, refaça os quadros: eles aparecem enquanto o 3D carrega e no lugar dele. Cada serviço tem dois, antes (`NN.webp`) e depois (`NN-depois.webp`), com a mesma câmera e sem a ferramenta; `realismo/quadros.cjs` captura os pares numa página de teste que expõe a cena.

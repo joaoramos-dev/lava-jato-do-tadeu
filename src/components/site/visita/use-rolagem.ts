@@ -1,6 +1,7 @@
 import "lenis/dist/lenis.css";
 import { type RefObject, useEffect } from "react";
 import type { Passeio } from "./passeio";
+import { COMECO, FIM } from "./roteiro";
 
 /**
  * Lenis suaviza a rolagem da página. ScrollTrigger mede cada [data-parada]: a parte em que
@@ -10,7 +11,8 @@ import type { Passeio } from "./passeio";
  */
 export function useRolagem(raiz: RefObject<HTMLElement | null>, passeio: Passeio) {
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // Quem reduz movimento fica só com o antes e depois, que anda exatamente com o dedo.
+    const calmo = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let desfazer = () => {};
     let cancelado = false;
 
@@ -18,14 +20,14 @@ export function useRolagem(raiz: RefObject<HTMLElement | null>, passeio: Passeio
       const [{ gsap }, { ScrollTrigger }, { default: Lenis }] = await Promise.all([
         import("gsap"),
         import("gsap/ScrollTrigger"),
-        import("lenis"),
+        calmo ? { default: undefined } : import("lenis"),
       ]);
       if (cancelado || !raiz.current) return;
       gsap.registerPlugin(ScrollTrigger);
 
-      const lenis = new Lenis({ duration: 1.1, smoothWheel: true, anchors: true });
-      lenis.on("scroll", ScrollTrigger.update);
-      const quadro = (t: number) => lenis.raf(t * 1000);
+      const lenis = Lenis && new Lenis({ duration: 1.1, smoothWheel: true, anchors: true });
+      lenis?.on("scroll", ScrollTrigger.update);
+      const quadro = (t: number) => lenis?.raf(t * 1000);
       gsap.ticker.add(quadro);
       gsap.ticker.lagSmoothing(0);
 
@@ -52,8 +54,24 @@ export function useRolagem(raiz: RefObject<HTMLElement | null>, passeio: Passeio
             onUpdate: medir,
             onToggle: (st) => st.isActive && medir(st),
           });
+          const depois = el.querySelector(".quadro-depois");
+          if (depois)
+            gsap.fromTo(
+              depois,
+              { "--feito": COMECO },
+              {
+                "--feito": 1,
+                ease: "none",
+                scrollTrigger: {
+                  trigger: el,
+                  start: "top top",
+                  end: () => `+=${(el.offsetHeight - preso.offsetHeight) * FIM}`,
+                  scrub: calmo || 0.8,
+                },
+              },
+            );
           const bloco = el.querySelector("[data-bloco]");
-          if (!bloco) return;
+          if (!bloco || calmo) return;
           const [fechado, aberto, passou] = [
             "polygon(-20% -10%, -20% -10%, -45% 125%, -45% 125%)",
             "polygon(-20% -10%, 130% -10%, 105% 125%, -45% 125%)",
@@ -91,7 +109,7 @@ export function useRolagem(raiz: RefObject<HTMLElement | null>, passeio: Passeio
       desfazer = () => {
         contexto.revert();
         gsap.ticker.remove(quadro);
-        lenis.destroy();
+        lenis?.destroy();
       };
     })();
 

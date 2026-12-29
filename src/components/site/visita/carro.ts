@@ -102,9 +102,10 @@ class CarregaModelo extends GLTFLoader {
 }
 
 /** Baixa um modelo e devolve as malhas dele pelo nome do material. */
+const comMeshopt = (l: GLTFLoader) => void l.setMeshoptDecoder(MeshoptDecoder);
+
 export function useMalhas(url: string) {
-  const gltf = useLoader(CarregaModelo, url, (l) => {
-    l.setMeshoptDecoder(MeshoptDecoder);
-  });
+  const gltf = useLoader(CarregaModelo, url, comMeshopt);
   return useMemo(() => emMetros(gltf.scene), [gltf]);
 }
+useMalhas.preload = (url: string) => useLoader.preload(CarregaModelo, url, comMeshopt);

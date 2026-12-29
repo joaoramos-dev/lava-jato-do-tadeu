@@ -1,4 +1,4 @@
-import { daRolagem, type Momento, PARADAS } from "./roteiro";
+import { daRolagem, limitar, type Momento, PARADAS } from "./roteiro";
 
 /**
  * O fio entre a página e o 3D. A página diz onde a rolagem está e quando alguém arrasta a
@@ -46,6 +46,8 @@ export function criarPasseio() {
       maos[i] = { feito, preso: presos[i] ?? 0 };
       refazer();
     },
+    /** se a ferramenta da parada está na mão de alguém, e não na rolagem */
+    naMao: (i: number) => maos[i] !== undefined,
     pintar(cor: string, metal: number) {
       this.pintura = { cor, metal };
       ouvintes.forEach((f) => f());
@@ -55,4 +57,33 @@ export function criarPasseio() {
       return () => void ouvintes.delete(f);
     },
   };
+}
+
+/** O mais rápido que a cena anda, por segundo, por mais forte que seja o gesto. */
+const PRESSA = { servico: 0.4, caminho: 0.8 };
+/** Distância, em paradas, a partir da qual a cena corta em vez de andar. */
+const CORTE = 1.6;
+
+/**
+ * Leva a cena um passo na direção do alvo do passeio e diz se ela ainda está andando. O dedo
+ * escolhe até onde ir; o ritmo é o de quem trabalha no carro.
+ */
+export function seguir(v: { lugar: number; feito: number[] }, passeio: Passeio, dt: number) {
+  const { alvo } = passeio;
+  let anda = false;
+  const passo = (de: number, para: number, macio: number, pressa: number) => {
+    if (Math.abs(para - de) < 0.0003) return para;
+    anda = true;
+    const quer = (para - de) * (1 - Math.exp(-macio * dt));
+    return de + limitar(quer, -pressa * dt, pressa * dt);
+  };
+  v.lugar =
+    Math.abs(v.lugar - alvo.lugar) > CORTE
+      ? alvo.lugar
+      : passo(v.lugar, alvo.lugar, 6, PRESSA.caminho);
+  v.feito.forEach((f, i) => {
+    const mao = passeio.naMao(i);
+    v.feito[i] = passo(f, alvo.feito[i] ?? 0, mao ? 9 : 5, mao ? Infinity : PRESSA.servico);
+  });
+  return anda;
 }

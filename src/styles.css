@@ -244,6 +244,11 @@
   .trecho {
     height: var(--altura);
   }
+  @media (pointer: coarse) {
+    .trecho {
+      height: var(--altura-toque);
+    }
+  }
   /* Escurece onde há texto. Com o 3D no ar é uma cortina só, parada; sem ele, uma por quadro. */
   .cortina,
   .palanque::before {
@@ -332,16 +337,22 @@
     inset: 0;
     transition:
       opacity 0.5s,
-      visibility 0.5s;
+      display 0.5s allow-discrete;
   }
   .quadro img {
     width: 100%;
     height: 100%;
     object-fit: cover;
   }
+  /* O depois avança da esquerda para a direita, no corte inclinado da faixa da loja. */
+  .quadro-depois {
+    --corte: calc(var(--feito, 0.5) * 124% - 12%);
+    clip-path: polygon(-1% 0, calc(var(--corte) + 12%) 0, calc(var(--corte) - 12%) 100%, -1% 100%);
+  }
+  /* Com o 3D no ar os quadros saem de cena e os que faltam nem são baixados. */
   [data-aovivo] .quadro {
+    display: none;
     opacity: 0;
-    visibility: hidden;
   }
   /* Sem 3D não há o que arrastar nem o que pintar. */
   .visita:not([data-aovivo]) :is(.dica, .tem-3d) {
@@ -512,7 +523,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .trecho {
+  .trecho:not(:has(.quadro-depois)) {
     height: 100svh;
   }
   *,

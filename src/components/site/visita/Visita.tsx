@@ -7,7 +7,7 @@ import { SERVICOS, type ServicoId } from "@/lib/agenda";
 import { cn } from "@/lib/utils";
 import { Palco } from "./Palco";
 import { criarPasseio, type Passeio } from "./passeio";
-import { indice, limitar, type Oficio, type Parada, PARADAS } from "./roteiro";
+import { ehOficio, indice, limitar, type Oficio, type Parada, PARADAS, TELAS } from "./roteiro";
 import { useRolagem } from "./use-rolagem";
 
 const DICAS: Record<Oficio, string> = {
@@ -31,12 +31,15 @@ const CORES = [
 /** No toque a rolagem conduz a ferramenta sozinha; arrastar é para quem usa mouse. */
 const soRola = () => window.matchMedia("(pointer: coarse)").matches;
 
-/** Quadro parado da parada: aparece até o 3D ficar pronto e fica quando não há 3D. */
-function Quadro({ parada }: { parada: Parada }) {
-  const n = String(indice(parada) + 1).padStart(2, "0");
+/**
+ * Quadro da parada: aparece até o 3D ficar pronto e fica quando não há 3D. Nos serviços são
+ * dois, antes e depois, e a rolagem passa um por cima do outro.
+ */
+function Quadro({ parada, depois }: { parada: Parada; depois?: boolean }) {
+  const n = String(indice(parada) + 1).padStart(2, "0") + (depois ? "-depois" : "");
   const primeira = parada === "chegada";
   return (
-    <picture className="quadro">
+    <picture className={cn("quadro", depois && "quadro-depois")}>
       <source media="(max-aspect-ratio: 9/10)" srcSet={`/visita/${n}-empe.webp`} />
       <img
         src={`/visita/${n}.webp`}
@@ -54,13 +57,15 @@ function Quadro({ parada }: { parada: Parada }) {
 function Trecho({
   parada,
   altura,
+  toque = altura,
   children,
   className,
   ...eventos
 }: {
   parada: Parada;
-  /** quanto a página rola aqui, em alturas de tela */
+  /** quanto a página rola aqui, em alturas de tela; no toque o embalo do dedo pede mais */
   altura: number;
+  toque?: number;
   children: ReactNode;
   className?: string;
 } & Pick<
@@ -73,10 +78,16 @@ function Trecho({
       data-parada
       aria-labelledby={`t-${parada}`}
       className="trecho relative"
-      style={{ "--altura": `${altura * 100}svh` } as React.CSSProperties}
+      style={
+        {
+          "--altura": `${altura * 100}svh`,
+          "--altura-toque": `${toque * 100}svh`,
+        } as React.CSSProperties
+      }
     >
       <div className={cn("palanque sticky top-0 h-svh overflow-hidden", className)} {...eventos}>
         <Quadro parada={parada} />
+        {ehOficio(parada) && <Quadro parada={parada} depois />}
         {children}
       </div>
     </section>
@@ -149,7 +160,8 @@ function Servico({
   return (
     <Trecho
       parada={id}
-      altura={2.5}
+      altura={TELAS.mouse}
+      toque={TELAS.toque}
       className="pointer-fine:cursor-ew-resize pointer-fine:touch-pan-y pointer-fine:select-none"
       onPointerDown={(e) => {
         if (soRola() || e.button !== 0 || (e.target as Element).closest("button, a, input")) return;

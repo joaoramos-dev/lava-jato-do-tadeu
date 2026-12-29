@@ -141,7 +141,7 @@ Dias e veículo são botões de opção de verdade, placa clara que fica vermelh
 
 ### A linha (assinatura)
 
-Em todo serviço, a cena divide antes e depois e a ferramenta anda sobre a divisão, com a rolagem. No toque é só a rolagem, sem arraste nem dica; com mouse, a ferramenta também se arrasta. No teclado, uma régua aparece ao receber foco.
+Em todo serviço, a cena divide antes e depois e a ferramenta anda sobre a divisão, com a rolagem. No toque é só a rolagem, sem arraste nem dica, num trecho mais longo; a ferramenta tem ritmo próprio e um gesto forte não a apressa. Sem 3D, a mesma linha passa do quadro de antes para o de depois, também para quem reduz movimento; com mouse, a ferramenta também se arrasta. No teclado, uma régua aparece ao receber foco.
 
 ## Do's and Don'ts
 
