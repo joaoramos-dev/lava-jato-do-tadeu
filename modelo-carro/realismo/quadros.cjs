@@ -39,7 +39,7 @@ const { chromium } = require("playwright");
       ["depois", 1.6],
     ]) {
       for (const [l, k] of [
-        [+i < 6 ? 9 : 4, 0.5],
+        [+i < 7 ? 9 : 4, 0.5],
         [+i, f],
       ]) {
         await pg.evaluate(
@@ -51,8 +51,8 @@ const { chromium } = require("playwright");
         );
         await pg.waitForFunction(
           () => {
-            if (q < 3) st().invalidate();
-            return q >= 3;
+            if (q < 8) st().invalidate();
+            return q >= 8;
           },
           null,
           { timeout: 30000, polling: 50 },

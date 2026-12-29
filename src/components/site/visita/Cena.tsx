@@ -2,11 +2,9 @@ import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
 import { Suspense, useCallback, useEffect, useMemo, useRef } from "react";
 import {
   BoxGeometry,
-  BufferAttribute,
-  BufferGeometry,
   Color,
   CustomToneMapping,
-  type DirectionalLight,
+  DirectionalLight,
   DoubleSide,
   FileLoader,
   Group,
@@ -21,7 +19,6 @@ import {
   PlaneGeometry,
   type PerspectiveCamera,
   PMREMGenerator,
-  Points,
   Quaternion,
   Raycaster,
   Scene,
@@ -29,7 +26,9 @@ import {
   SRGBColorSpace,
   type Texture,
   TextureLoader,
+  Vector2,
   Vector3,
+  type WebGLRenderTarget,
 } from "three";
 import carroUrl from "@/assets/visita/carro.bin?url";
 import gotasUrl from "@/assets/visita/gotas.bin?url";
@@ -47,8 +46,6 @@ import {
   criarControles,
   criarEspuma,
   criarGota,
-  criarJato,
-  criarLeque,
   criarLogo,
   criarLoja,
   criarLuzes,
@@ -56,16 +53,21 @@ import {
   criarPano,
   criarPeca,
   criarPiso,
+  criarRua,
   criarSombra,
   criarTela,
   criarTubos,
   ehPeca,
 } from "./materiais";
+import { criarImagem } from "./imagem";
+import { criarJato, criarLeque, criarPo } from "./particulas";
 import { type Passeio, seguir } from "./passeio";
 import { estado, ferramenta, linha, olhar, PARADAS, suave } from "./roteiro";
 
 const CIMA = new Vector3(0, 1, 0);
 const CEU = new Color("#aebfca");
+const lampada = new Vector3();
+const tela = new Vector2();
 
 const TEXTURAS_DA_LOJA = [luzLojaUrl, luzPisoUrl, placaUrl, ruaUrl];
 // Tudo começa a baixar junto, e não um arquivo depois do outro.
@@ -99,6 +101,8 @@ function Loja({ controles }: { controles: Controles }) {
       if (!malha) return;
       const peca = new Mesh(malha, m);
       peca.renderOrder = ordem;
+      peca.name = nome;
+      peca.receiveShadow = nome === "piso";
       g.add(peca);
     };
     poe("loja", criarLoja(luzLoja, controles), 2);
@@ -116,10 +120,7 @@ function Loja({ controles }: { controles: Controles }) {
       }),
       1,
     );
-    const fundo = new Mesh(
-      new PlaneGeometry(29, 11.6),
-      new MeshBasicMaterial({ map: rua, toneMapped: false }),
-    );
+    const fundo = new Mesh(new PlaneGeometry(29, 11.6), criarRua(rua));
     fundo.position.set(-15.5, 2.35, 0);
     fundo.rotation.y = Math.PI / 2;
     fundo.renderOrder = 4;
@@ -150,14 +151,18 @@ function Loja({ controles }: { controles: Controles }) {
 }
 
 /** Tudo o que só aparece a partir da lavagem: chega depois, sem segurar a entrada. */
-function useFerramentas(controles: Controles) {
+function useFerramentas(controles: Controles, leve: boolean) {
   const malhas = useMalhas(pecasUrl);
   const gotas = useLoader(FileLoader, gotasUrl, (l) => {
     l.setResponseType("arraybuffer");
   }) as ArrayBuffer;
 
   return useMemo(() => {
-    const peca = (nome: string, m: Mesh["material"]) => new Mesh(malhas.get(nome), m);
+    const peca = (nome: string, m: Mesh["material"]) => {
+      const p = new Mesh(malhas.get(nome), m);
+      p.name = nome;
+      return p;
+    };
     const grupo = (...filhos: Mesh[]) => {
       const g = new Group();
       g.add(...filhos);
@@ -181,14 +186,14 @@ function useFerramentas(controles: Controles) {
     );
     // Lança: o bico fica na origem e o cano segue para trás.
     const lanca = grupo(peca("lanca", ferro));
+    for (const g of [motor, espuma, politriz, pano, extratora, lanca])
+      for (const m of g.children) {
+        m.receiveShadow = true;
+        // A espuma tem o recorte dela no material: quem faz a sombra é a lataria por baixo.
+        m.castShadow = g !== espuma && g !== motor && m.name !== "acrilico";
+      }
 
-    const graos = 1600;
-    const g = new BufferGeometry();
-    const acaso = new Float32Array(graos * 4).map(() => Math.random());
-    g.setAttribute("position", new BufferAttribute(new Float32Array(graos * 3), 3));
-    g.setAttribute("aAcaso", new BufferAttribute(acaso, 4));
-    const jato = new Points(g, criarJato());
-    jato.frustumCulled = false;
+    const jato = criarJato(leve ? 2400 : 5200);
     jato.renderOrder = 5;
     const leque = new Mesh(new PlaneGeometry(1, 1), criarLeque(jato.material.uniforms));
     leque.frustumCulled = false;
@@ -237,22 +242,24 @@ function useFerramentas(controles: Controles) {
       ),
     ];
     return { motor, espuma, politriz, pano, extratora, lanca, jato, leque, gotinhas };
-  }, [malhas, gotas, controles]);
+  }, [malhas, gotas, controles, leve]);
 }
 
 function Ferramentas({
+  leve,
   controles,
   toque,
   quadro,
   aoCarregar,
 }: {
+  leve: boolean;
   controles: Controles;
   toque: Mesh;
   quadro: { current: (v: Quadro) => void };
   aoCarregar: () => void;
 }) {
-  const f = useFerramentas(controles);
-  const { size, gl } = useThree();
+  const f = useFerramentas(controles, leve);
+  const { gl } = useThree();
 
   useEffect(() => {
     const raio = new Raycaster();
@@ -275,7 +282,7 @@ function Ferramentas({
       uTipo: { value: { set(a: number, b: number, c: number, d: number): void } };
       uForca: { value: number };
       uTempo: { value: number };
-      uAltura: { value: number };
+      uTela: { value: Vector2 };
     };
     const lateral0 = encosta(new Vector3(0.05, 0.72, -3), new Vector3(0, 0, 1))?.p.z ?? -0.85;
 
@@ -303,7 +310,7 @@ function Ferramentas({
       f.leque.visible = agua && trabalha > 0;
       u.uTempo.value = tempo;
       u.uForca.value = trabalha;
-      u.uAltura.value = size.height * gl.getPixelRatio() * 0.5;
+      gl.getDrawingBufferSize(u.uTela.value).multiplyScalar(0.5);
 
       if (o === "lavagem" || o === "descontaminacao") {
         const corte =
@@ -323,7 +330,7 @@ function Ferramentas({
             .copy(alvo)
             .add(new Vector3(-0.5, 0.42, -0.72).multiplyScalar(o === "lavagem" ? 1 : 0.6));
         if (nevoa) u.uTipo.value.set(0.5, 0.55, 0.012, 0.16);
-        else u.uTipo.value.set(1.7, o === "lavagem" ? 0.24 : 0.15, 0.0095, 0.75);
+        else u.uTipo.value.set(1.9, o === "lavagem" ? 0.24 : 0.15, 0.0095, 0.75);
       } else if (vapor) {
         alvo.set(1.32 + 0.24 * Math.sin(tempo * 1.4), 0.84, x);
         normal.copy(CIMA);
@@ -374,7 +381,7 @@ function Ferramentas({
     return () => {
       quadro.current = () => {};
     };
-  }, [f, toque, quadro, aoCarregar, size, gl]);
+  }, [f, toque, quadro, aoCarregar, gl]);
 
   return (
     <>
@@ -403,8 +410,20 @@ function Visita({ passeio, aoFicarPronto }: CenaProps) {
   const rua = useLoader(TextureLoader, ruaUrl);
   const ferramentas = useRef<(v: Quadro) => void>(() => {});
   const carro = useRef<Group>(null);
-  const luz = useRef<DirectionalLight>(null);
-  const alvo = useMemo(() => new Object3D(), []);
+  const chao = useRef<Mesh>(null);
+  const cabineAcesa = useRef<WebGLRenderTarget>(undefined);
+  const leve = useMemo(() => matchMedia("(pointer: coarse)").matches, []);
+  const luz = useMemo(() => {
+    const l = new DirectionalLight();
+    l.castShadow = true;
+    l.shadow.mapSize.setScalar(leve ? 1024 : 2048);
+    l.shadow.radius = 2.5;
+    l.shadow.bias = -0.0006;
+    l.shadow.normalBias = 0.012;
+    const c = l.shadow.camera;
+    [c.left, c.right, c.top, c.bottom, c.near, c.far] = [-2.5, 2.5, 2.5, -2.5, 1, 11];
+    return l;
+  }, [leve]);
   const atual = useRef<Quadro>({
     tempo: 0,
     lugar: passeio.alvo.lugar,
@@ -430,6 +449,8 @@ function Visita({ passeio, aoFicarPronto }: CenaProps) {
       if (nome === "capo") m.position.set(DOBRADICA.x, DOBRADICA.y, 0);
       // A lataria tapa as peças de baixo: vem antes, para elas nem serem calculadas.
       m.renderOrder = { capo: -3, pintura: -2, vidro: 2 }[nome] ?? 0;
+      m.receiveShadow = nome !== "vidro";
+      m.castShadow = !["vidro", "luzes", "logo", "tela"].includes(nome);
       lista[nome] = m;
     }
     return {
@@ -444,13 +465,70 @@ function Visita({ passeio, aoFicarPronto }: CenaProps) {
 
   // Prepara os materiais fora da linha principal: a página continua rolando enquanto isso. A
   // cena só começa a desenhar depois, e as ferramentas passam por aqui quando chegam.
+  const { po, u: ar } = useMemo(() => criarPo(leve ? 260 : 600), [leve]);
+  const imagem = useMemo(
+    () =>
+      criarImagem({
+        gl,
+        scene,
+        luz,
+        leve,
+        ruido: controles.u.uRuido.value,
+        espelho: controles.espelho,
+        foraDoEspelho: () => [
+          chao.current ?? undefined,
+          po,
+          scene.getObjectByName("piso"),
+          pecas["cabine"],
+          pecas["estofado"],
+          pecas["tela"],
+        ],
+      }),
+    [gl, scene, luz, leve, controles, pecas, po],
+  );
+  useEffect(() => () => imagem.soltar(), [imagem]);
+
   const preparar = useCallback(() => {
-    void gl.compileAsync(scene, camera).then(() => {
+    const c = camera as PerspectiveCamera;
+    void imagem.preparar(c).then(() => {
       setFrameloop("demand");
       invalidate();
     });
-  }, [gl, scene, camera, invalidate, setFrameloop]);
+  }, [imagem, camera, invalidate, setFrameloop]);
   useEffect(preparar, [preparar]);
+
+  /** A cabine reflete a si mesma: fotografada de dentro, sem os vidros, com a loja em volta. */
+  const acenderCabine = useCallback(() => {
+    const [vidro, grupo] = [pecas["vidro"], carro.current];
+    if (!vidro || !grupo || cabineAcesa.current) return;
+    const antes = Object.values(pecas).map((p) => [p, p.visible] as const);
+    const x = grupo.position.x;
+    const giro = grupo.rotation.y;
+    grupo.position.setX(0);
+    grupo.rotation.set(0, 0, 0);
+    for (const [p] of antes) p.visible = p !== vidro;
+    controles.atualizar(estado({ lugar: PARADAS.indexOf("entrega"), feito: [] }), 0);
+    const gerador = new PMREMGenerator(gl);
+    const alvo = gerador.fromScene(scene, 0, 0.05, 40, {
+      // Do mesmo tamanho da loja: assim o material é um só.
+      size: leve ? 512 : 1024,
+      position: new Vector3(-0.2, 1.1, 0),
+    });
+    gerador.dispose();
+    grupo.position.setX(x);
+    grupo.rotation.set(0, giro, 0);
+    for (const [p, v] of antes) p.visible = v;
+    cabineAcesa.current = alvo;
+    invalidate();
+  }, [gl, scene, pecas, controles, leve, invalidate]);
+  const espera = useRef(0);
+  useEffect(
+    () => () => {
+      window.clearTimeout(espera.current);
+      cabineAcesa.current?.dispose();
+    },
+    [],
+  );
 
   useEffect(() => () => controles.soltar(), [controles]);
   useEffect(() => passeio.ouvir(invalidate), [passeio, invalidate]);
@@ -482,7 +560,11 @@ function Visita({ passeio, aoFicarPronto }: CenaProps) {
     // Dentro do carro quase não entra luz da loja.
     for (const nome of ["estofado", "cabine"]) {
       const m = pecas[nome]?.material as MeshStandardMaterial | undefined;
-      if (m) m.envMapIntensity = e.naChegada > 0.5 ? 0.24 : 1.5;
+      if (m) {
+        // Na chegada a loja está à frente; lá dentro, quem cerca o banco é a própria cabine.
+        m.envMap = (e.naChegada < 0.5 && cabineAcesa.current?.texture) || scene.environment;
+        m.envMapIntensity = e.naChegada > 0.5 ? 2.2 : 3.4;
+      }
       const p = pecas[nome];
       if (!p) continue;
       // De fora, a película dos vidros esconde a cabine: nem vale desenhar.
@@ -498,6 +580,8 @@ function Visita({ passeio, aoFicarPronto }: CenaProps) {
     }
     if (vidro) {
       vidro.renderOrder = e.dentro ? 6 : 2;
+      // De dentro, a umidade da loja tem de aparecer do outro lado do vidro.
+      (vidro.material as MeshStandardMaterial).depthWrite = !e.dentro;
       (vidro.material as MeshStandardMaterial).opacity = e.dentro ? 0.9 : 1;
     }
     if (pecas["capo"]) pecas["capo"].rotation.z = e.capo * 0.98;
@@ -522,8 +606,13 @@ function Visita({ passeio, aoFicarPronto }: CenaProps) {
       size.height,
     );
     c.updateMatrixWorld();
-    luz.current?.position.set(o.luz[0], o.luz[1], o.luz[2]);
-    if (luz.current) luz.current.intensity = o.luz[3];
+    // A luz vem de longe, para o mapa de sombras caber nela; o facho no ar sai da lâmpada.
+    luz.position.set(o.luz[0], o.luz[1], o.luz[2]);
+    lampada.set(...daqui([o.luz[0], o.luz[1], o.luz[2]]));
+    luz.position.setLength(6);
+    luz.intensity = o.luz[3];
+    // Pela janela a luz entra larga: a borda da sombra é mais macia.
+    luz.shadow.radius = soBanco ? 5 : 2.5;
 
     if (uso) {
       const eixoZ = ["polimento", "vitrificacao", "motor", "interior"].includes(uso.oficio);
@@ -542,27 +631,43 @@ function Visita({ passeio, aoFicarPronto }: CenaProps) {
       lentos.current = lentos.current * 0.92 + (delta > 0.034 ? 0.08 : 0);
     if (lentos.current > 0.75) {
       lentos.current = -2;
-      setDpr(1);
+      if (gl.getPixelRatio() > 1) setDpr(1);
+      else imagem.aliviar();
     }
-    if (++quadros.current === 3) aoFicarPronto();
+
+    ar.uTempo.value = v.tempo;
+    ar.uForca.value = e.macro > 0 ? 0 : luz.intensity * (0.35 + e.ar);
+    ar.uAltura.value = gl.getDrawingBufferSize(tela).y / 2;
+    ar.uLampada.value.copy(lampada);
+    ar.uRumo.value.set(e.carroX, 0, 0).sub(lampada).normalize();
+
+    imagem.desenhar(c, { tempo: v.tempo, ar: e.ar, espelho: e.espelho, lampada });
+    if (++quadros.current === 3) {
+      aoFicarPronto();
+      // Só depois de a visita aparecer, com a página parada.
+      espera.current = window.setTimeout(acenderCabine, 400);
+    }
     if (anda || quadros.current < 4) invalidate();
-  });
+    // Com prioridade, quem desenha é esta função, e não o canvas.
+  }, 1);
 
   return (
     <>
       <Loja controles={controles} />
+      <primitive object={po} />
       <group ref={carro}>
         {/* O alvo anda com o carro: a luz vem sempre do mesmo lado dele. */}
-        <directionalLight ref={luz} target={alvo} />
-        <primitive object={alvo} />
+        <primitive object={luz} />
+        <primitive object={luz.target} />
         {Object.entries(pecas).map(([nome, m]) => (
           <primitive key={nome} object={m} />
         ))}
-        <mesh rotation-x={-Math.PI / 2} position-y={0.006} material={sombra}>
+        <mesh ref={chao} rotation-x={-Math.PI / 2} position-y={0.006} material={sombra}>
           <planeGeometry args={[6.4, 4.2]} />
         </mesh>
         <Suspense fallback={null}>
           <Ferramentas
+            leve={leve}
             controles={controles}
             toque={toque}
             quadro={ferramentas}

@@ -44,6 +44,21 @@ describe("estado do carro", () => {
   });
 });
 
+describe("luz e reflexo", () => {
+  const em = (lugar: number) => estado({ lugar, feito: PARADAS.map(() => 0.5) });
+  it("a névoa sobe na lavagem e some dentro do carro", () => {
+    expect(em(2.3).ar).toBeGreaterThan(em(5).ar);
+    expect(em(PARADAS.indexOf("interior")).ar).toBe(0);
+    for (let l = 0; l <= PARADAS.length - 1; l += 0.05) expect(em(l).ar).toBeLessThanOrEqual(1);
+  });
+  it("o piso só é espelhado onde aparece", () => {
+    for (const p of ["recepcao", "lavagem", "entrega"] as const)
+      expect(em(PARADAS.indexOf(p)).espelho).toBe(1);
+    for (const p of ["polimento", "interior"] as const)
+      expect(em(PARADAS.indexOf(p)).espelho).toBe(0);
+  });
+});
+
 describe("câmera", () => {
   it("anda sem saltos do começo ao fim, no computador e no celular", () => {
     for (const proporcao of [16 / 9, 0.46]) {

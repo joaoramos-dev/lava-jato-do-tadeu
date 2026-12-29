@@ -15,34 +15,64 @@ def pontos(curva,normal,passo=.0085,comp=.0052):
         a=np.array([np.interp(q-comp/2,d,c[:,i]) for i in range(3)]);b=np.array([np.interp(q+comp/2,d,c[:,i]) for i in range(3)]);n=np.array([np.interp(q,d,nn[:,i]) for i in range(3)]);n/=np.linalg.norm(n)
         t=(b-a)/np.linalg.norm(b-a);l=np.cross(n,t)*.0009;h=n*.0013;V=[a-l,a+l,b+l,b-l,a+h+t*.0008,b+h-t*.0008];COST.append(Peca(V,[(0,4,1),(2,5,3),(1,4,5),(1,5,2),(3,5,4),(3,4,0)]))
 # ---------------- bancos da frente ----------------
-def assento(larg=.262,comp=.27):
-    q=bloco((comp,larg,.078),.052,(30,34,3),4,cor=COU,rug=.5,tipo=COURO);x,y,z=q.V.T;u=np.abs(y)/larg;t=x/comp;topo=sm(-.02,.05,z)
-    bol=sm(.60,.80,u)*(1-sm(.90,1.02,u)*.5)
-    dz=.046*bol*(1-.35*sm(.4,1,t))-.012*(1-sm(.45,.7,u))-.030*sm(.55,1,t)
-    gom=np.abs(np.sin(math.pi*(x+.27)/.09));dz+=(.0075*gom**.6-.004)*(1-sm(.52,.60,u))*(1-sm(.80,.92,np.abs(t)))
-    dz-=.011*np.exp(-((u-.60)/.030)**2)+.007*np.exp(-((t-.80)/.035)**2)*(u<.6)
-    q.V[:,2]=z+dz*topo;q.V[:,1]*=1-.06*sm(.2,1,t);m=(u<.605)&(z>.02)&(t<.93);q.pinta(m,TEC,.95,FELTRO);return q,m
-def encosto(larg=.255,alt=.335):
-    q=bloco((.066,larg,alt),.050,(3,34,38),4,cor=COU,rug=.5,tipo=COURO);x,y,z=q.V.T;u=np.abs(y)/larg;t=z/alt;fr=sm(-.02,.04,x)
-    bol=sm(.60,.80,u)*(1-sm(.92,1.02,u)*.45)
-    dx=.050*bol*(1-.65*sm(.15,.85,t))*(.75+.25*sm(-1,-.5,t))-.012*(1-sm(.45,.7,u))+.016*np.exp(-((t+.35)/.35)**2)
-    gom=np.abs(np.sin(math.pi*(z+alt)/.0957));dx+=(.0075*gom**.6-.004)*(1-sm(.52,.60,u))*(1-sm(.62,.72,t))*sm(-.95,-.85,t)
-    dx-=.011*np.exp(-((u-.60)/.030)**2)+.008*np.exp(-((t-.68)/.03)**2)*(u<.62)
-    q.V[:,0]=x+dx*fr;q.V[:,1]*=1-.24*sm(.35,1,t);q.V[:,2]+=-.03*sm(.6,1,u)*sm(.5,1,t);m=(u<.605)&(x>.015)&(t<.69)&(t>-.96);q.pinta(m,TEC,.95,FELTRO);return q,m
+def dobras(s,w,semente,n,meio,meia,comp,larg=.0065,prof=.0022,giro=.45):
+    """vincos de uso: vales estreitos com a borda cheia, atravessados na almofada. s: ao longo, w: de lado (m)"""
+    r=np.random.default_rng(semente);h=np.zeros(np.shape(s))
+    for s0 in np.linspace(meio-meia,meio+meia,n)+r.uniform(-.4,.4,n)*2*meia/n:
+        a=r.uniform(-giro,giro);w0=r.uniform(-.012,.012);c=comp*r.uniform(.55,1.1);l=larg*r.uniform(.7,1.4);p=prof*r.uniform(.45,1.1)
+        d=(s-s0)*math.cos(a)-(w-w0)*math.sin(a)+.004*np.sin((w-w0)*70+s0*90);k=(s-s0)*math.sin(a)+(w-w0)*math.cos(a)
+        h+=p*(-np.exp(-(d/l)**2)+.5*np.exp(-((np.abs(d)-2.1*l)/(1.2*l))**2))*np.exp(-(k/c)**4)
+    return h
+def franzido(s,d,semente,amp=.0013,alcance=.017):
+    """o couro puxado pela costura: ondinhas que morrem a um dedo da linha. d: distância da costura (m)"""
+    r=np.random.default_rng(semente);f=r.uniform(0,6.28,4);o=np.sin(s*250+f[0]+1.6*np.sin(s*37+f[1]))*(.55+.45*np.sin(s*61+f[2]))
+    return amp*o*np.exp(-(np.abs(d)/alcance)**1.5)*sm(0,.003,np.abs(d))
+def almofada(u,d=.0): return np.sin(np.clip((u-.62)/.38,0,1)*math.pi)**.7
+def forma_assento(V,larg,comp,k):
+    x,y,z=V.T;u=np.abs(y)/larg;t=x/comp;topo=sm(-.02,.05,z);lado=np.sign(y);w=(u-.80)*larg
+    dz=.040*sm(.60,.78,u)*(1-sm(.93,1.03,u)*.5)*(1-.35*sm(.4,1,t))+.010*almofada(u)*(1-.5*sm(.4,1,t))-.012*(1-sm(.45,.7,u))-.030*sm(.55,1,t)
+    gom=np.abs(np.sin(math.pi*(x+.27)/.09));dz+=(.0085*gom**.55-.004)*(1-sm(.52,.60,u))*(1-sm(.80,.92,np.abs(t)))
+    dz-=.013*np.exp(-((u-.605)/.022)**2)+.009*np.exp(-((t-.80)/.028)**2)*(u<.605)+.0055*np.exp(-((u-.905)/.014)**2)*(np.abs(t)<.96)
+    couro=sm(.615,.635,u);dz+=couro*(1-sm(.93,1.,u))*np.where(lado>0,dobras(x,w,k,9,-.06,.20,.036),dobras(x,w,k+1,9,-.04,.20,.036))
+    dz+=couro*franzido(x,(u-.605)*larg,k+2)+couro*franzido(x,(u-.905)*larg,k+3,.0010,.012)+(1-sm(.70,.78,np.abs(t)))*0
+    dz+=sm(.82,.86,t)*(u<.6)*(dobras(y,(t-.9)*comp,k+4,6,0,.13,.018,.006,.0015)+franzido(y,(t-.80)*comp,k+5))
+    return np.stack([x,y*(1-.06*sm(.2,1,t)),z+dz*topo],1)
+def forma_encosto(V,larg,alt,k):
+    x,y,z=V.T;u=np.abs(y)/larg;t=z/alt;fr=sm(-.02,.04,x);lado=np.sign(y);w=(u-.80)*larg;forte=(1-.65*sm(.15,.85,t))*(.75+.25*sm(-1,-.5,t))
+    dx=.044*sm(.60,.78,u)*(1-sm(.93,1.03,u)*.45)*forte+.011*almofada(u)*forte-.012*(1-sm(.45,.7,u))+.016*np.exp(-((t+.35)/.35)**2)
+    gom=np.abs(np.sin(math.pi*(z+alt)/.0957));dx+=(.0085*gom**.55-.004)*(1-sm(.52,.60,u))*(1-sm(.62,.72,t))*sm(-.95,-.85,t)
+    dx-=.013*np.exp(-((u-.605)/.022)**2)*(1-sm(.70,.74,t))+.010*np.exp(-((t-.695)/.022)**2)*(u<.62)+.0055*np.exp(-((u-.905)/.014)**2)*(np.abs(t)<.93)
+    couro=sm(.615,.635,u);dx+=couro*(1-sm(.93,1.,u))*np.where(lado>0,dobras(z,w,k,11,-.10,.24,.034),dobras(z,w,k+1,11,-.10,.24,.034))
+    dx+=couro*(1-sm(.68,.74,t))*franzido(z,(u-.605)*larg,k+2)+couro*franzido(z,(u-.905)*larg,k+3,.0010,.012)
+    dx+=sm(.71,.75,t)*(1-sm(.62,.80,u))*(dobras(y,(t-.83)*alt,k+4,6,0,.14,.030,.007,.0014)+franzido(y,(t-.695)*alt,k+5))+.006*np.exp(-((t-.84)/.10)**2)*(1-sm(.5,.8,u))
+    return np.stack([x+dx*fr,y*(1-.24*sm(.35,1,t)),z-.03*sm(.6,1,u)*sm(.5,1,t)],1)
+def assento(k,larg=.262,comp=.27):
+    q=bloco((comp,larg,.078),.052,(74,78,3),4,cor=COU,rug=.5,tipo=COURO);x,y,z=q.V.T;u=np.abs(y)/larg;t=x/comp;m=(u<.612)&(z>.02)&(t<.808);f=lambda V:forma_assento(np.array(V,float),larg,comp,k);q.V=f(q.V);q.pinta(m,TEC,.95,FELTRO);return q,m,f
+def encosto(k,larg=.255,alt=.335):
+    q=bloco((.066,larg,alt),.050,(3,76,92),4,cor=COU,rug=.5,tipo=COURO);x,y,z=q.V.T;u=np.abs(y)/larg;t=z/alt;m=(u<.612)&(x>.015)&(t<.70)&(t>-.96);f=lambda V:forma_encosto(np.array(V,float),larg,alt,k);q.V=f(q.V);q.pinta(m,TEC,.95,FELTRO);return q,m,f
+def vivo(c,r=.0027):
+    """o cordão forrado que fecha a emenda do couro com o tecido"""
+    return tubo(c,r,len(c),6,cor=(.021,.021,.022),rug=.42,tipo=COURO,reto=True)
 TOMB=.29
 def banco(cy):
-    q,m=assento();a=lambda p:p.gira('y',-.11).mov((-.03,cy,.585))
-    a(q);f,c=separa(q,m);EST.append(f);CAB.append(c)
+    sem=100 if cy>0 else 200
+    q,m,g=assento(sem);a=lambda p:p.gira('y',-.11).mov((-.03,cy,.585));solto=lambda V:a(Peca(np.array(V,float),[(0,1,2)])).V
+    a(q);f,c=separa(q,m);EST.append(f);CAB.append(c);L,Cc,T_=.262,.27,.078
+    beira=lambda u,v,n=70:[(x,u*L,T_) for x in np.linspace(*v,n)]
+    p=g(beira(-.606,(-.215,.216))+[(.216,y,T_) for y in np.linspace(-.150,.150,40)]+beira(.606,(.216,-.215)));p[:,2]+=.0030;poe(vivo(solto(p)))
     for s in(-1,1):
-        xs=np.linspace(-.20,.20,46);i=[np.argmin((q.V[:,0]-(-.03+x))**2+(q.V[:,1]-(cy+s*.166))**2-(q.V[:,2]>.6)*10) for x in xs];p=q.V[i].copy();p=spline(p[::5],60);p[:,1]=cy+s*.171*(1-.05*np.linspace(0,1,60));p[:,2]+=.0035;pontos(p,(0,-s*.35,1))
-    e,m=encosto();e.gira('y',-TOMB).mov((-.330,cy,.905));f,c=separa(e,m);EST.append(f);CAB.append(c)
+        p=g(beira(s*.648,(-.215,.235),90));p[:,2]+=.0004;pontos(solto(p),(0,-s*.35,1))
+        for v in(.888,.922):p=g(beira(s*v,(-.21,.22),90));p[:,2]+=.0004;pontos(solto(p),(0,s*.3,1))
+    e,m,g2=encosto(sem+50);b_=lambda p:p.gira('y',-TOMB).mov((-.330,cy,.905));solto2=lambda V:b_(Peca(np.array(V,float),[(0,1,2)])).V
+    b_(e);f,c=separa(e,m);EST.append(f);CAB.append(c);L,A=.255,.335
+    beira=lambda u,v,n=80:[(.066,u*L,z) for z in np.linspace(*v,n)]
+    p=g2(beira(-.606,(-.30,.233))+[(.066,y,.233) for y in np.linspace(-.150,.150,40)]+beira(.606,(.233,-.30)));p[:,0]+=.0030;poe(vivo(solto2(p)))
     for s in(-1,1):
-        k=(e.V[:,0]*math.cos(TOMB)+e.V[:,2]*math.sin(TOMB));al=np.linspace(.68,1.10,40);p=[]
-        for zz in al:
-            i=np.argmin((e.V[:,2]-zz)**2+(e.V[:,1]-(cy+s*.165))**2-(k>np.median(k))*10);p.append(e.V[i])
-        p=spline(np.array(p)[::5],60);p[:,1]=cy+s*.168*(1-.24*sm(1.05,1.22,p[:,2]));p[:,0]+=.004;pontos(p,(1,-s*.4,.3))
+        p=g2(beira(s*.648,(-.29,.25),110));p[:,0]+=.0004;pontos(solto2(p),(1,-s*.4,.3))
+        for v in(.888,.922):p=g2(beira(s*v,(-.27,.25),110));p[:,0]+=.0004;pontos(solto2(p),(1,s*.3,.3))
+    p=g2([(.066,y,.2445) for y in np.linspace(-.150,.150,60)]);p[:,0]+=.0004;pontos(solto2(p),(1,0,.3))
     # apoio de cabeça, hastes, concha de trás, trilho e alavanca
-    h=bloco((.044,.132,.088),.040,(3,14,8),4,cor=COU,rug=.5,tipo=COURO);u=h.V[:,1]/.132;h.V[:,0]+=.014*u**2-.006;h.V[:,2]-=.012*u**2;m=(np.abs(u)<.74)&(h.V[:,0]>.02);h.pinta(m,TEC,.95,FELTRO);h.gira('y',-.20).mov((-.462,cy,1.315));f,c=separa(h,m);EST.append(f);CAB.append(c)
+    h=bloco((.044,.132,.088),.040,(3,44,30),4,cor=COU,rug=.5,tipo=COURO);u=h.V[:,1]/.132;hz=h.V[:,2].copy();fh=sm(0,.03,h.V[:,0]);m=(np.abs(u)<.70)&(h.V[:,0]>.02);h.V[:,0]+=.014*u**2-.006+fh*(-.006*np.exp(-((np.abs(u)-.70)/.05)**2)+(np.abs(u)>.72)*(franzido(hz,(np.abs(u)-.70)*.132,sem+80)+dobras(hz,(np.abs(u)-.85)*.132,sem+81,4,0,.05,.014,.005,.0014)));h.V[:,2]-=.012*u**2;h.pinta(m,TEC,.95,FELTRO);h.gira('y',-.20).mov((-.462,cy,1.315));f,c=separa(h,m);EST.append(f);CAB.append(c)
     for s in(-1,1):poe(tubo([(-.428,cy+s*.055,1.17),(-.452,cy+s*.055,1.26)],.0062,4,10,cor=ALU,rug=.18,tipo=METAL));poe(torno([(0,.012),(.013,.012),(.016,.006),(.016,-.01)],14,cor=ESC,rug=.4).gira('y',-TOMB).mov((-.424,cy+s*.055,1.205)))
     b=bloco((.012,.215,.27),.010,(2,10,10),2,cor=PAN,rug=.55,tipo=GRAO);b.V[:,1]*=1-.2*sm(.0,.27,b.V[:,2]);b.gira('y',-TOMB).mov((-.405,cy,.90));poe(b)
     po=bloco((.008,.17,.10),.007,(2,8,4),2,cor=(.02,.02,.021),rug=.9,tipo=FELTRO).gira('y',-TOMB).mov((-.40,cy,.76));poe(po)
@@ -53,13 +83,28 @@ def banco(cy):
     poe(bloco((.016,.012,.055),.007,(1,1,2),2,cor=ESC,rug=.35).gira('y',-.25).mov((-.20,cy-fo*.292,.62)));poe(bloco((.013,.009,.010),.004,(1,1,1),2,cor=(.5,.015,.012),rug=.35).gira('y',-.25).mov((-.215,cy-fo*.292,.676)))
 for cy in(.37,-.37):banco(cy)
 # ---------------- banco de trás ----------------
-q=bloco((.26,.64,.080),.055,(18,66,2),4,cor=COU,rug=.5,tipo=COURO);x,y,z=q.V.T;top=sm(-.02,.05,z);pos=[np.exp(-((y-c)/.17)**4) for c in(-.40,.40)];ce=np.exp(-(y/.12)**4)
+q=bloco((.26,.64,.080),.055,(58,150,2),4,cor=COU,rug=.5,tipo=COURO);x,y,z=q.V.T;top=sm(-.02,.05,z);pos=[np.exp(-((y-c)/.17)**4) for c in(-.40,.40)];ce=np.exp(-(y/.12)**4)
 gom=np.abs(np.sin(math.pi*(x+.26)/.104));lat=np.maximum(pos[0],pos[1]);dz=-.018*lat+.005*ce+.007*gom**.6*lat*(np.abs(x)<.21)-.025*sm(.15,.26,x)
-for c in(-.60,-.205,.205,.60):dz-=.010*np.exp(-((y-c)/.008)**2)
-q.V[:,2]+=dz*top;m=(((np.abs(np.abs(y)-.4025))<.196)&(z>.02)&(x<.23));q.pinta(m,TEC,.95,FELTRO);q.gira('y',-.13).mov((-.95,0,.60));f,c=separa(q,m);EST.append(f);CAB.append(c)
-q=bloco((.070,.64,.33),.050,(3,66,24),4,cor=COU,rug=.5,tipo=COURO);x,y,z=q.V.T;fr=sm(-.02,.05,x);lat=np.exp(-((np.abs(y)-.40)/.17)**4);ce=np.exp(-(y/.12)**4);gom=np.abs(np.sin(math.pi*(z+.33)/.11));dx=-.018*lat+.006*ce+.007*gom**.6*lat*(np.abs(z)<.27)
-for c in(-.60,-.205,.205,.60):dx-=.010*np.exp(-((y-c)/.008)**2)
-q.V[:,0]+=dx*fr;m=((np.abs(np.abs(y)-.4025))<.196)&(x>.02)&(np.abs(z)<.29);q.pinta(m,TEC,.95,FELTRO);q.gira('y',-.37).mov((-1.235,0,.905));f,c=separa(q,m);EST.append(f);CAB.append(c)
+meio_=1-sm(.185,.20,np.abs(y));fora_=sm(.605,.615,np.abs(y));dz+=meio_*(.006*np.abs(np.sin(math.pi*(x+.26)/.065))**.55+dobras(y,x,301,7,0,.15,.05,.007,.0016))+fora_*dobras(x,np.abs(y)-.625,302,6,0,.2,.02)
+for c in(-.60,-.205,.205,.60):dz-=.010*np.exp(-((y-c)/.008)**2);dz+=(1-lat)*franzido(x,y-c,310+int(c*100))
+def costura_tras(q_,eixo,h_):
+    for s_ in(-1,1):
+        for c in(.186,.619):
+            i=np.linspace(-.20,.20,60)if eixo==2 else np.linspace(-.27,.27,80);L_=[]
+            for v in i:
+                d_=(q_.V[:,0 if eixo==2 else 2]-v)**2+(q_.V[:,1]-s_*c)**2+(q_.V[:,eixo]<h_)*9;L_.append(q_.V[np.argmin(d_)])
+            p=np.array(L_);p[:,1]=s_*c;p[1:-1,eixo]=(p[:-2,eixo]+p[1:-1,eixo]*2+p[2:,eixo])/4;p[:,eixo]+=.0012;CT.append((p,s_))
+CT=[]
+q.V[:,2]+=dz*top;costura_tras(q,2,.03);m=(((np.abs(np.abs(y)-.4025))<.196)&(z>.02)&(x<.23));q.pinta(m,TEC,.95,FELTRO);q.gira('y',-.13).mov((-.95,0,.60))
+for p,s_ in CT:pontos(Peca(p,[(0,1,2)]).gira('y',-.13).mov((-.95,0,.60)).V,(0,0,1))
+f,c=separa(q,m);EST.append(f);CAB.append(c)
+q=bloco((.070,.64,.33),.050,(3,150,74),4,cor=COU,rug=.5,tipo=COURO);x,y,z=q.V.T;fr=sm(-.02,.05,x);lat=np.exp(-((np.abs(y)-.40)/.17)**4);ce=np.exp(-(y/.12)**4);gom=np.abs(np.sin(math.pi*(z+.33)/.11));dx=-.018*lat+.006*ce+.007*gom**.6*lat*(np.abs(z)<.27)
+meio_=1-sm(.185,.20,np.abs(y));fora_=sm(.605,.615,np.abs(y));dx+=meio_*(.006*np.abs(np.sin(math.pi*(z+.33)/.066))**.55+dobras(y,z,303,7,0,.15,.05,.007,.0016))+fora_*dobras(z,np.abs(y)-.625,304,7,0,.26,.02)
+for c in(-.60,-.205,.205,.60):dx-=.010*np.exp(-((y-c)/.008)**2);dx+=(1-lat)*franzido(z,y-c,330+int(c*100))
+CT=[]
+q.V[:,0]+=dx*fr;costura_tras(q,0,.02);m=((np.abs(np.abs(y)-.4025))<.196)&(x>.02)&(np.abs(z)<.29);q.pinta(m,TEC,.95,FELTRO);q.gira('y',-.37).mov((-1.235,0,.905))
+for p,s_ in CT:pontos(Peca(p,[(0,1,2)]).gira('y',-.37).mov((-1.235,0,.905)).V,(1,0,.3))
+f,c=separa(q,m);EST.append(f);CAB.append(c)
 for cy in(-.40,0,.40):
     h=bloco((.036,.115,.062),.033,(2,10,5),4,cor=COU,rug=.5,tipo=COURO);u=h.V[:,1]/.115;m=(np.abs(u)<.74)&(h.V[:,0]>.015);h.pinta(m,TEC,.95,FELTRO);h.gira('y',-.32).mov((-1.385,cy,1.262));f,c=separa(h,m);EST.append(f);CAB.append(c)
     for s in(-1,1):poe(tubo([(-1.345,cy+s*.045,1.16),(-1.372,cy+s*.045,1.225)],.0055,3,8,cor=ALU,rug=.18,tipo=METAL))
@@ -139,12 +184,12 @@ m_=bloco((.021,.021,.032),.020,(3,3,4),5,cor=COU,rug=.42,tipo=COURO);m_.V[:,:2]*
 for y in(-.034,.034):
     poe(torno([(.0,-.045),(.030,-.045),(.033,.001),(.038,.003),(.039,-.001)],28,cor=(.012,.012,.013),rug=.5).mov((.095,y*1.15,.614)));poe(torno([(.0345,.0025),(.0375,.0045),(.0395,.002)],28,cor=ALU,rug=.2,tipo=METAL).mov((.095,y*1.15,.614)))
 poe(bloco((.016,.013,.006),.004,(1,1,1),2,cor=(.03,.03,.031),rug=.3).mov((.155,.06,.627)))
-br=bloco((.135,.086,.030),.022,(10,8,2),4,cor=COU,rug=.5,tipo=COURO);br.V[:,2]+=.006*(1-(br.V[:,1]/.086)**2);br.mov((-.150,0,.655));poe(br)
+br=bloco((.135,.086,.030),.022,(44,30,2),4,cor=COU,rug=.5,tipo=COURO);bx,by,bz=br.V.T.copy();br.V[:,2]+=.006*(1-(by/.086)**2)+sm(0,.02,bz)*(-.0035*np.exp(-((np.abs(by)-.066)/.004)**2)+franzido(bx,np.abs(by)-.066,401,.0010,.014)+dobras(bx,by,402,5,0,.10,.045,.007,.0014));br.mov((-.150,0,.655));poe(br)
 for s in(-1,1):pontos([(x_,s*.062,.6885) for x_ in np.linspace(-.262,-.04,30)],(0,0,1))
 # ---------------- portas ----------------
 def porta(x0,x1,frente):
-    cx,h=(x0+x1)/2,(x1-x0)/2;q=bloco((h,.030,.300),.022,(26,2,22),3,cor=PAN,rug=.62,tipo=GRAO);x,y,z=q.V.T;den=sm(.005,.02,-y);t=z/.3
-    d=.018*sm(.62,.98,t)+.010*sm(-.35,-.75,t)*0-.008*np.exp(-((t-.50)/.035)**2)-.007*np.exp(-((t+.28)/.03)**2);q.V[:,1]-=d*den;q.pinta((t<.47)&(t>-.25)&(y<-.02),(.024,.024,.026),.55,COURO);q.pinta(t<-.31,ESC,.6,GRAO);q.mov((cx,.762,.680));par(q)
+    cx,h=(x0+x1)/2,(x1-x0)/2;q=bloco((h,.030,.300),.022,(80,2,56),3,cor=PAN,rug=.62,tipo=GRAO);x,y,z=q.V.T;den=sm(.005,.02,-y);t=z/.3;forro=sm(-.25,-.21,t)*(1-sm(.42,.46,t));alma=.011*np.sin(np.clip((t+.25)/.71,0,1)*math.pi)**.5+forro*(franzido(x,(t-.47)*.3,501)+franzido(x,(t+.25)*.3,502)+dobras(x,z-.03,503,8,-.05,h*.8,.05,.008,.0017))
+    d=.018*sm(.62,.98,t)+.010*sm(-.35,-.75,t)*0-.008*np.exp(-((t-.50)/.035)**2)-.007*np.exp(-((t+.28)/.03)**2)+alma;q.V[:,1]-=d*den;q.pinta((t<.47)&(t>-.25)&(y<-.02),(.024,.024,.026),.55,COURO);q.pinta(t<-.31,ESC,.6,GRAO);q.mov((cx,.762,.680));par(q)
     ab=bloco((h*.56,.034,.024),.020,(12,3,2),4,cor=COU,rug=.5,tipo=COURO);ab.V[:,2]+=.018*sm(.0,h*.56,ab.V[:,0]);ab.mov((cx-.02,.712,.735));par(ab)
     k=bloco((h*.30,.010,.012),.007,(6,1,1),2,cor=PIANO,rug=.14).gira('y',-.09).mov((cx+h*.32,.700,.768));par(k)
     for i in range(3 if frente else 1):par(bloco((.013,.0062,.0045),.003,(1,1,1),2,cor=(.045,.045,.048),rug=.35).gira('y',-.09).mov((cx+h*.18+i*.036,.700,.779+i*.0035)))

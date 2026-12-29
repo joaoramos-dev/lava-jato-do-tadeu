@@ -18,8 +18,11 @@ function aguenta3d() {
   const rede = (navigator as { connection?: { saveData?: boolean } }).connection;
   if (rede?.saveData || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
   const gl = document.createElement("canvas").getContext("webgl2");
+  // A cena é desenhada em HDR, e os reflexos também: sem isso, ficam os quadros parados.
+  const hdr =
+    gl?.getExtension("EXT_color_buffer_float") ?? gl?.getExtension("EXT_color_buffer_half_float");
   gl?.getExtension("WEBGL_lose_context")?.loseContext();
-  return gl !== null;
+  return !!hdr;
 }
 
 /** A loja em 3D, atrás das paradas. Só começa a baixar depois que a primeira tela apareceu. */

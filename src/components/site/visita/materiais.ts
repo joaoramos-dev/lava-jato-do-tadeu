@@ -2,14 +2,16 @@ import {
   CanvasTexture,
   Color,
   Data3DTexture,
+  DataTexture,
   DoubleSide,
   FrontSide,
   LinearFilter,
+  LinearMipmapLinearFilter,
   type Material,
   MeshBasicMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
-  NormalBlending,
+  NoBlending,
   RedFormat,
   RepeatWrapping,
   ShaderChunk,
@@ -18,9 +20,9 @@ import {
   type Texture,
   Vector2,
   Vector3,
-  Vector4,
 } from "three";
 import { DOBRADICA } from "./carro";
+import { criarEspelho } from "./imagem";
 import type { Estado } from "./roteiro";
 
 // O mesmo tratamento de cor dos quadros aprovados: AgX com contraste médio-alto.
@@ -84,9 +86,62 @@ function criarRiscos() {
   return t;
 }
 
+/**
+ * Grão de couro, com 4 cm de lado e sem emenda: células fechadas por vincos, umas maiores que
+ * as outras. Vermelho e verde inclinam a luz; azul é a altura, para sujar e abrir o brilho.
+ */
+function criarCouro() {
+  const lado = 256;
+  const casas = 30;
+  let s = 11;
+  const acaso = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 2 ** 32;
+  };
+  const semente = Array.from({ length: casas * casas }, () => [acaso(), acaso(), acaso()] as const);
+  const alto = new Float32Array(lado * lado);
+  for (let y = 0; y < lado; y++)
+    for (let x = 0; x < lado; x++) {
+      const [u, v] = [(x / lado) * casas, (y / lado) * casas];
+      const [i, j] = [Math.floor(u), Math.floor(v)];
+      let [a, b] = [9, 9];
+      for (let n = -1; n <= 1; n++)
+        for (let m = -1; m <= 1; m++) {
+          const [cx, cy] = [(i + m + casas) % casas, (j + n + casas) % casas];
+          const [px, py, peso] = semente[cy * casas + cx] ?? [0, 0, 0];
+          const d = Math.hypot(i + m + px - u, j + n + py - v) - peso * 0.22;
+          if (d < a) [a, b] = [d, a];
+          else if (d < b) b = d;
+        }
+      const beira = Math.min(1, (b - a) / 0.34);
+      // Cada célula é uma almofadinha: sobe rápido na beira e fica quase plana no meio.
+      alto[y * lado + x] = beira * (2 - beira) * (0.86 + 0.14 * Math.max(0, 1 - a));
+    }
+  const dados = new Uint8Array(lado * lado * 4);
+  const h = (x: number, y: number) => alto[((y + lado) % lado) * lado + ((x + lado) % lado)] ?? 0;
+  for (let y = 0; y < lado; y++)
+    for (let x = 0; x < lado; x++) {
+      const o = (y * lado + x) * 4;
+      dados[o] = 127.5 + 127.5 * Math.tanh((h(x - 1, y) - h(x + 1, y)) * 1.2);
+      dados[o + 1] = 127.5 + 127.5 * Math.tanh((h(x, y - 1) - h(x, y + 1)) * 1.2);
+      dados[o + 2] = 255 * h(x, y);
+      dados[o + 3] = 255;
+    }
+  const t = new DataTexture(dados, lado, lado);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.magFilter = LinearFilter;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
+}
+
 /** Valores que todos os materiais leem. `atualizar` traduz o estado da visita para cá. */
 export function criarControles() {
+  const espelho = criarEspelho();
   const u = {
+    ...espelho,
+    uCouro: { value: criarCouro() },
     uRuido: { value: criarRuido() },
     uRiscosMapa: { value: criarRiscos() },
     uPoeira: { value: 9 },
@@ -107,6 +162,7 @@ export function criarControles() {
   };
   return {
     u,
+    espelho,
     atualizar(e: Estado, tempo: number) {
       u.uTempo.value = tempo;
       u.uPoeira.value = e.poeira;
@@ -124,6 +180,7 @@ export function criarControles() {
     soltar() {
       u.uRuido.value.dispose();
       u.uRiscosMapa.value.dispose();
+      u.uCouro.value.dispose();
     },
   };
 }
@@ -135,7 +192,9 @@ varying vec3 vMundo;
 varying vec3 vN;
 varying vec2 vDado;
 uniform highp sampler3D uRuido;
-uniform sampler2D uRiscosMapa;
+uniform sampler2D uRiscosMapa, uCouro, uEspelhoMapa;
+uniform mat4 uEspelhoVer;
+uniform float uEspelho;
 uniform vec2 uChao;
 uniform float uPoeira, uMacro, uGraxa, uBanco, uDentro, uTempo;
 uniform vec2 uEspuma, uFerro, uCera, uGotas, uRiscos;
@@ -154,6 +213,15 @@ float pingos(vec3 p, float quantos){
   if (a.x < 1. - quantos) return 0.;
   float raio = .08 + .26 * a.y * a.y;
   return smoothstep(raio, raio * .45, length(fract(p) - .5 - (a.yzw - .5) * .34));
+}
+/** O grão do couro visto pelos três lados: inclinação em xyz e, em w, a altura. */
+vec4 couro(vec3 p, vec3 lado, vec3 dx, vec3 dy){
+  vec3 w = max(pow(abs(lado), vec3(4.)) - .1, 0.); w /= w.x + w.y + w.z;
+  vec4 r = vec4(0.);
+  if (w.x > .0) { vec3 t = textureGrad(uCouro, p.yz, dx.yz, dy.yz).rgb; r += w.x * vec4(0., t.xy * 2. - 1., t.z); }
+  if (w.y > .0) { vec3 t = textureGrad(uCouro, p.xz, dx.xz, dy.xz).rgb; r += w.y * vec4(t.x * 2. - 1., 0., t.y * 2. - 1., t.z); }
+  if (w.z > .0) { vec3 t = textureGrad(uCouro, p.xy, dx.xy, dy.xy).rgb; r += w.z * vec4(t.xy * 2. - 1., 0., t.z); }
+  return r;
 }
 /** 1 antes da linha, 0 depois; o ruído que quebra a borda só é lido em cima dela. */
 float ate(float d, float borda, float treme, vec3 p){
@@ -176,11 +244,54 @@ vec3 naLoja(vec3 r){
   vec3 f = max((A - vMundo) / s, (B - vMundo) / s);
   return vMundo + s * min(f.x, min(f.y, f.z)) - vec3(0., 1.1, 0.);
 }
+// Lá dentro quem cerca é a cabine: a luz entra pelas janelas e o resto é forro e painel.
+vec3 naCabine(vec3 r){
+  const vec3 A = vec3(-1.55, .36, -.76), B = vec3(.95, 1.44, .76);
+  vec3 p = clamp(vMundo, A + .02, B - .02);
+  vec3 s = mix(vec3(-1.), vec3(1.), step(0., r)) * max(abs(r), 1e-4);
+  vec3 f = max((A - p) / s, (B - p) / s);
+  return p + s * min(f.x, min(f.y, f.z)) - vec3(-.2, 1.1, 0.);
+}
 `;
-const REFLEXO = ShaderChunk.envmap_physical_pars_fragment.replaceAll(
-  "envMapRotation * reflectVec",
-  "naLoja( reflectVec )",
-);
+const reflexo = (caixa: "naLoja" | "naCabine") =>
+  ShaderChunk.envmap_physical_pars_fragment.replaceAll(
+    "envMapRotation * reflectVec",
+    `${caixa}( reflectVec )`,
+  );
+
+/** O piso mostra a loja de cabeça para baixo; quanto mais áspero, mais borrada. */
+const PISO_ESPELHO = /* glsl */ `radiance += iblRadiance;
+if (uEspelho > 0.) {
+  vec4 onde = uEspelhoVer * vec4(vMundo, 1.);
+  vec2 torto = (normal - nonPerturbedNormal).xy * vec2(-.05, .16);
+  vec2 v = onde.xy / onde.w + torto;
+  // Borracha molhada borra a luz e a estica na direção de quem olha.
+  float andar = clamp(material.roughness * 7.5 + .4, 1.8, 5.);
+  vec2 abre = exp2(andar) / vec2(textureSize(uEspelhoMapa, 0));
+  // Cada ponto começa de um lugar: as amostras viram granulado, não cópias da lâmpada.
+  float sorte = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+  vec3 e = vec3(0.);
+  float peso = 0.;
+  for (int i = 0; i < 6; i++) {
+    float t = (float(i) + sorte) / 3. - 1., w = 1. - t * t * .9;
+    e += w * textureLod(uEspelhoMapa, v + abre * vec2(1.3 * sin(float(i) * 2.4 + sorte * 6.28), t * 4.5), andar).rgb;
+    peso += w;
+  }
+  e /= peso;
+  float forte = dot(e, vec3(.2126, .7152, .0722));
+  // Devolve menos cor do que um espelho de vidro, e quase nada visto de cima.
+  float raso = 1. - saturate(dot(nonPerturbedNormal, normalize(vViewPosition)));
+  e = mix(vec3(forte), e, .55) / (1. + .22 * forte) * mix(.15, 1., smoothstep(.3, .8, raso));
+  radiance = mix(radiance, e, uEspelho);
+}`;
+
+/** A luz da loja já está gravada no piso: a sombra do mapa só tira a parte da lâmpada de apoio. */
+const PISO_SOMBRA = /* glsl */ `
+#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+  DirectionalLightShadow ds = directionalLightShadows[0];
+  float clara = getShadow(directionalShadowMap[0], ds.shadowMapSize, ds.shadowIntensity, ds.shadowBias, ds.shadowRadius, vDirectionalShadowCoord[0]);
+  reflectedLight.indirectDiffuse *= mix(1., clara, clamp(directionalLights[0].color.g * .22, 0., .6));
+#endif`;
 const SEM_LUZ_DOBRADA = ShaderChunk.lights_fragment_maps.replace(
   "irradiance += getIBLIrradiance( geometryNormal );",
   "",
@@ -209,6 +320,10 @@ type Vestir = {
   noCarro?: string;
   /** a luz já vem gravada: do ambiente só o reflexo */
   gravada?: boolean;
+  /** reflete a cabine em volta, e não a loja */
+  dentro?: boolean;
+  /** espelha a cena e recebe a sombra do carro */
+  piso?: boolean;
   inicio?: string;
   vertice?: string;
   chave: string;
@@ -223,6 +338,8 @@ export function vestir<M extends MeshStandardMaterial>(
     brilho = "",
     noCarro = "position",
     gravada,
+    dentro,
+    piso,
     inicio = "",
     vertice = "",
     dado,
@@ -263,11 +380,12 @@ export function vestir<M extends MeshStandardMaterial>(
       );
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>\n${COMUM}`)
-      .replace("#include <envmap_physical_pars_fragment>", REFLEXO)
+      .replace("#include <envmap_physical_pars_fragment>", reflexo(dentro ? "naCabine" : "naLoja"))
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
-        float fosco = 0., aspero = -1., nevoa = 0., metal = -1., alto = 0., oclusao = vDado.x;
+        float fosco = 0., aspero = -1., nevoa = 0., casca = 0., metal = -1., alto = 0., oclusao = vDado.x;
+        vec3 torce = vec3(0.);
         vec3 q = vec3(vP.x, -vP.z, vP.y);
         float ponto = length(fwidth(q)), tipo = floor(vDado.y * 8. + .5);
         ${cor}`,
@@ -282,7 +400,8 @@ export function vestir<M extends MeshStandardMaterial>(
       )
       .replace(
         "#include <normal_fragment_maps>",
-        `#include <normal_fragment_maps>\n${normal}\nif (alto != 0.) normal = relevo(normal, alto);`,
+        `#include <normal_fragment_maps>\n${normal}\nif (alto != 0.) normal = relevo(normal, alto);
+        if (torce != vec3(0.)) normal = normalize(normal + (viewMatrix * vec4(torce.x, torce.z, -torce.y, 0.)).xyz);`,
       )
       .replace("#include <aomap_fragment>", OCLUSAO)
       .replace(
@@ -291,17 +410,28 @@ export function vestir<M extends MeshStandardMaterial>(
       );
     if (gravada)
       s.fragmentShader = s.fragmentShader
-        .replace("#include <lights_fragment_maps>", SEM_LUZ_DOBRADA)
+        .replace(
+          "#include <lights_fragment_maps>",
+          piso
+            ? SEM_LUZ_DOBRADA.replace("radiance += iblRadiance;", PISO_ESPELHO)
+            : SEM_LUZ_DOBRADA,
+        )
         // A luz de apoio é só do carro; a da loja já está na textura.
         .replace(
           "#include <lights_fragment_end>",
-          "#include <lights_fragment_end>\nreflectedLight.directDiffuse = reflectedLight.directSpecular = vec3(0.);",
+          `#include <lights_fragment_end>\nreflectedLight.directDiffuse = reflectedLight.directSpecular = vec3(0.);${piso ? PISO_SOMBRA : ""}`,
         );
     if (verniz)
-      s.fragmentShader = s.fragmentShader.replace(
-        "#include <lights_physical_fragment>",
-        "#include <lights_physical_fragment>\nmaterial.clearcoat *= 1. - fosco;\nmaterial.clearcoatRoughness = max(material.clearcoatRoughness, nevoa);",
-      );
+      s.fragmentShader = s.fragmentShader
+        .replace(
+          "#include <lights_physical_fragment>",
+          "#include <lights_physical_fragment>\nmaterial.clearcoat *= 1. - fosco;\nmaterial.clearcoatRoughness = max(material.clearcoatRoughness, nevoa);",
+        )
+        // O verniz é outra camada: tem o próprio relevo, que não é o da tinta.
+        .replace(
+          "#include <clearcoat_normal_fragment_begin>",
+          "vec3 clearcoatNormal = casca > 0. ? relevo(nonPerturbedNormal, casca * ru(q * 95.)) : nonPerturbedNormal;",
+        );
   };
   return m;
 }
@@ -418,6 +548,8 @@ if (!gl_FrontFacing) {
   nevoa = baco * .2;
   }
   nevoa = max(nevoa, uMacro * .075);
+  // Casca de laranja: o verniz de fábrica ondula de leve, e o polimento aplaina.
+  casca = 2.2e-5 * (1. - smoothstep(.0012, .004, ponto)) * mix(.2, 1., ate(vP.z - uRiscos.y, .02, .07, q * 3.));
   // Grão metálico da tinta, só onde a câmera chega perto para ver.
   float longe = smoothstep(.0006, .0022, ponto);
   if (longe < 1.) {
@@ -496,20 +628,24 @@ diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.085, .050, .026), vec3(.15, .
 
 /** O que muda de uma matéria para outra: grão, couro, feltro, metal, pneu, grade e lente. */
 const MATERIA = /* glsl */ `
+vec3 dx = dFdx(q), dy = dFdy(q);
 aspero = vColor.a;
 float miudo = 1. - smoothstep(.0005, .0022, ponto);
-if ((tipo == 1. || tipo == 2.) && miudo <= 0.) {
+if (tipo == 1. && miudo <= 0.) {
   // De longe o grão some no pixel: não vale calcular.
 } else if (tipo == 1.) {
   float g = ru(q * 760.);
   alto += .00012 * g * miudo;
   diffuseColor.rgb *= mix(1., .8 + .4 * g, miudo);
 } else if (tipo == 2.) {
-  float vinco = abs(ru(q * 390.) - .5) * 1.5;
-  float poro = smoothstep(.0, .22, vinco);
-  alto += .00013 * poro * miudo;
-  diffuseColor.rgb *= mix(1., .78 + .26 * poro, miudo);
-  aspero = mix(aspero, aspero + .14 * (1. - poro), miudo);
+  // Grão e o brilho gasto de onde o corpo encosta; os vincos são da própria malha.
+  vec4 pele = couro(q * 24., vN, dx * 24., dy * 24.);
+  float macio = ru(q * 6.) * .6 + ru(q * 17.) * .4;
+  torce = pele.xyz * mix(.34, .52, macio);
+  float fundo = 1. - pele.w;
+  diffuseColor.rgb *= (1.06 - .62 * fundo) * mix(.86, 1.16, macio);
+  aspero = clamp(aspero + .26 * fundo - .13 * smoothstep(.45, .7, macio), .2, .95);
+  oclusao *= 1. - .35 * fundo;
 } else if (tipo == 3. && ponto < .006) {
   float f = ru(q * 380.) * .5 + ru(q * 760.) * .5;
   alto += .0006 * f * (1. - smoothstep(.001, .004, ponto));
@@ -624,10 +760,11 @@ export function criarPeca(nome: Peca, c: Controles) {
   return vestir(m, c, {
     cor: r.efeito,
     dado: nome !== "vidro",
+    dentro: nome === "cabine" || nome === "estofado",
     // Lá dentro a luz chega rebatida pelo teto claro, e não direto das lâmpadas.
     brilho:
       nome === "cabine"
-        ? "totalEmissiveRadiance += diffuseColor.rgb * oclusao * vec3(.40, .37, .33);"
+        ? "totalEmissiveRadiance += diffuseColor.rgb * oclusao * vec3(.16, .15, .135);"
         : "",
     chave: `peca-${nome}`,
     noCarro: nome === "capo" ? `position + vec3(${DOBRADICA.x}, ${DOBRADICA.y}, 0.)` : "position",
@@ -853,6 +990,7 @@ export const criarLoja = (luz: Texture, c: Controles) =>
 export const criarPiso = (luz: Texture, c: Controles) =>
   vestir(new MeshStandardMaterial({ lightMap: luz, lightMapIntensity: 16 * Math.PI }), c, {
     gravada: true,
+    piso: true,
     chave: "piso",
     cor: /* glsl */ `
       vec2 placa = q.xy / .4, casa = floor(placa), dentro = fract(placa);
@@ -892,6 +1030,15 @@ export const criarPiso = (luz: Texture, c: Controles) =>
     normal: /* glsl */ `
       vec3 inclina = (par > .5 ? vec3(1., 0., 0.) : vec3(0., 0., 1.)) * cos(canal * 6.2832) * .3 * nitido * (1. - .88 * poca);
       normal = normalize(normal + (viewMatrix * vec4(inclina, 0.)).xyz);`,
+  });
+
+/** A rua do outro lado do portão: uma foto pronta, que não passa pela revelação (alfa 0). */
+export const criarRua = (rua: Texture) =>
+  new MeshBasicMaterial({
+    map: rua,
+    toneMapped: false,
+    blending: NoBlending,
+    opacity: 0,
   });
 
 export const criarTubos = () => new MeshBasicMaterial({ color: new Color(26, 25.4, 24.6) });
@@ -987,87 +1134,6 @@ export const criarAcrilico = () =>
     depthWrite: false,
   });
 
-/** Água sob pressão ou vapor: grãos que saem do bico, batem na lataria e espirram. */
-export const criarJato = () =>
-  new ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: NormalBlending,
-    uniforms: {
-      uBico: { value: new Vector3() },
-      uAlvo: { value: new Vector3(1, 0, 0) },
-      uNormal: { value: new Vector3(0, 1, 0) },
-      uTempo: { value: 0 },
-      uForca: { value: 0 },
-      uAltura: { value: 800 },
-      /** velocidade, abertura, tamanho do grão (m), opacidade */
-      uTipo: { value: new Vector4() },
-    },
-    vertexShader: /* glsl */ `
-      attribute vec4 aAcaso;
-      uniform vec3 uBico, uAlvo, uNormal; uniform float uTempo, uForca, uAltura; uniform vec4 uTipo;
-      varying float vA;
-      void main(){
-        float vida = fract(aAcaso.x + uTempo * uTipo.x * (.8 + .4 * aAcaso.y));
-        vec3 eixo = uAlvo - uBico, d = normalize(eixo);
-        vec3 l = normalize(cross(d, vec3(0., 1., 0.))), c = cross(l, d);
-        vec2 r = (aAcaso.yz - .5) * 2.;
-        float ida = .4;
-        vec3 p; float a, tam;
-        // O leque é estreito de um lado e aberto do outro, como o bico de verdade.
-        vec3 abre = (l * r.x * .22 + c * r.y) * uTipo.y;
-        if (vida < ida) { float k = vida / ida; p = uBico + eixo * k + abre * k; a = .85 - .3 * k; tam = mix(.5, 1., k); }
-        else {
-          float k = (vida - ida) / (1. - ida);
-          vec3 fora = normalize(uNormal + (vec3(aAcaso.w, aAcaso.y, aAcaso.z) - .5) * 2.1);
-          p = uAlvo + abre + fora * k * (.12 + .5 * aAcaso.w) * (uTipo.y * 4. + .2); p.y -= k * k * .35 * step(.5, uTipo.w);
-          a = (1. - k) * .7; tam = 1. + 1.4 * k;
-        }
-        vA = a * uForca * uTipo.w;
-        vec4 mv = modelViewMatrix * vec4(p, 1.);
-        gl_Position = projectionMatrix * mv;
-        gl_PointSize = clamp(uTipo.z * tam * (.5 + aAcaso.w) * uAltura * projectionMatrix[1][1] / -mv.z, 1., 160.);
-      }`,
-    fragmentShader: /* glsl */ `
-      varying float vA;
-      void main(){
-        float d = length(gl_PointCoord - .5) * 2.;
-        float a = smoothstep(1., .1, d) * vA;
-        if (a < .01) discard;
-        gl_FragColor = vec4(vec3(.86, .92, .96), a);
-      }`,
-  });
-
-/** O leque contínuo de água entre o bico e a lataria, feito de fios que correm. */
-export const criarLeque = (uniforms: Record<string, { value: unknown }>) =>
-  new ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: DoubleSide,
-    uniforms,
-    vertexShader: /* glsl */ `
-      uniform vec3 uBico, uAlvo; uniform vec4 uTipo;
-      varying vec2 vU;
-      void main(){
-        vU = uv;
-        vec3 d = normalize(uAlvo - uBico), c = normalize(cross(normalize(cross(d, vec3(0., 1., 0.))), d));
-        vec3 p = mix(uBico, uAlvo, uv.y) + c * (uv.x - .5) * 2. * mix(.012, uTipo.y, uv.y);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform float uTempo, uForca; uniform vec4 uTipo;
-      varying vec2 vU;
-      float ac(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float ru(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-        return mix(mix(ac(i), ac(i + vec2(1., 0.)), f.x), mix(ac(i + vec2(0., 1.)), ac(i + 1.), f.x), f.y); }
-      void main(){
-        float fio = ru(vec2(vU.x * 46., vU.y * 5. - uTempo * 26.)) * .6 + ru(vec2(vU.x * 110., vU.y * 11. - uTempo * 41.)) * .4;
-        float borda = smoothstep(0., .12, vU.x) * smoothstep(1., .88, vU.x);
-        float a = mix(.75, .28, vU.y) * smoothstep(.3, .75, fio) * borda * uForca * smoothstep(.3, .6, uTipo.w);
-        gl_FragColor = vec4(vec3(.82, .89, .94), a);
-      }`,
-  });
-
 /** Sombra de contato: uma mancha macia no formato do carro, sem mapa de sombra. */
 export const criarSombra = () =>
   new ShaderMaterial({
@@ -1082,7 +1148,7 @@ export const criarSombra = () =>
         float d = caixa(p, vec2(1.9, .84), .35);
         float perto = 1. - smoothstep(-.34, .12, d);
         float longe = 1. - smoothstep(-.3, 1., d);
-        gl_FragColor = vec4(0., 0., 0., .8 * perto * perto + .5 * longe * longe);
+        gl_FragColor = vec4(0., 0., 0., min(.8 * perto * perto + .5 * longe * longe, .96));
       }`,
   });
 

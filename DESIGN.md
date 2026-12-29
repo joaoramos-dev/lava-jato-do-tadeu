@@ -117,9 +117,11 @@ Cada parada tem um palco preso de 100svh dentro de um trecho mais alto; a altura
 
 Sem sombras na interface. A profundidade é da cena. Uma cortina escura parada sobre a cena garante a leitura do texto embaixo e no topo.
 
-**The Matéria Rule.** Na cena, cada coisa responde à luz como a coisa de verdade: couro com poro, pneu com sulco, barro com volume, espuma que cobre a lataria e escorre para o chão, piso que molha na lavagem. Nada de cor chapada nem de objeto solto sem função na loja.
+**The Matéria Rule.** Na cena, cada coisa responde à luz como a coisa de verdade: couro com poro, vinco, vivo e costura dupla, pneu com sulco, barro com volume, espuma que cobre a lataria e escorre para o chão, piso que molha na lavagem. Nada de cor chapada nem de objeto solto sem função na loja.
 
-**The Conta Fechada Rule.** Realismo sai de detalhe calculado antes (luz e sombra gravadas, matéria no vértice), nunca de luz ou efeito a mais por quadro. Cena nova só entra se custar o mesmo tempo por quadro que a anterior.
+**The Conta Fechada Rule.** O que não se mexe é calculado antes (luz da loja, sombra de contato, matéria no vértice). Por quadro ficam só os efeitos que a luz viva pede, todos em `imagem.ts`: sombra do carro e das ferramentas, reflexo no piso, brilho em volta das lâmpadas e luz na névoa. Cada um some onde não aparece, custa menos no celular e sai sozinho, reflexo primeiro, névoa depois, quando o aparelho não acompanha. Efeito novo entra nessa fila.
+
+**The Luz Acesa Rule.** Só brilha o que é lâmpada, farol, tela ou reflexo delas. A névoa pertence à lavagem, ao vapor e à entrega; nunca lava o preto do pneu num close nem entra na cabine. O piso reflete como borracha molhada: borrado, esticado e fraco visto de cima, para não competir com o texto.
 
 ## Shapes
 

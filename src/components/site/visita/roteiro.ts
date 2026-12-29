@@ -51,7 +51,7 @@ export const CAMERAS: Record<Parada, Camera> = {
     empe: { abre: 0.62 },
   },
   recepcao: {
-    luz: [3, 3, -4, 0.7],
+    luz: [-3.6, 2.9, -2.4, 1.3],
     de: [4.15, 0.78, -1.75],
     para: [0.55, 0.8, -0.18],
     lente: 25,
@@ -108,7 +108,7 @@ export const CAMERAS: Record<Parada, Camera> = {
     passeio: [-0.1, 0.06, -0.2],
   },
   interior: {
-    luz: [0.9, 1.7, 1.2, 1.5],
+    luz: [1.7, 1.3, 2.5, 2.7],
     de: [0.42, 1.14, 0.1],
     para: [-0.32, 0.86, -0.34],
     lente: 25,
@@ -116,6 +116,7 @@ export const CAMERAS: Record<Parada, Camera> = {
     passeio: [0, 0.02, -0.08],
   },
   entrega: {
+    luz: [-4.4, 3.1, 1.3, 1.1],
     de: [4.45, 0.92, 0],
     para: [0, 1.0, 0],
     lente: 20.5,
@@ -281,6 +282,19 @@ export function estado({ lugar, feito }: Momento) {
       terra: suave(0.6, 0.95, lugar) * (1 - suave(0.35, 0.9, lav.entra)),
       agua: suave(1.75, 2, lugar) * (1 - suave(3.3, 4, lugar)),
     },
+    /** umidade no ar: a lavagem e o vapor enchem a loja, que depois seca */
+    ar:
+      (0.2 +
+        0.5 * suave(1.7, 2.05, lugar) * (1 - suave(2.5, 2.95, lugar)) +
+        0.3 * suave(6.6, 7, lugar) * (1 - suave(7.3, 7.7, lugar)) +
+        0.08 * suave(entrega - 0.5, entrega, lugar)) *
+      (1 - suave(7.5, 7.8, lugar) * (1 - suave(8.3, 8.6, lugar))),
+    /** o piso só é espelhado onde a câmera o vê de frente */
+    espelho: Math.max(
+      1 - suave(3.45, 3.7, lugar),
+      suave(4.5, 4.7, lugar) * (1 - suave(5.4, 5.6, lugar)),
+      suave(entrega - 0.55, entrega - 0.3, lugar),
+    ),
     capo: suave(0.35, 1, mot.entra) * (1 - suave(0, 0.4, mot.sai)),
   };
 }

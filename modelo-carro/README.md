@@ -12,6 +12,7 @@ Geram `src/assets/visita/` e os quadros de `public/visita/`. Nada daqui vai para
 
 - `kit.py`: torno, tubo, caixa de quina redonda, superfície em grade. Tudo leva cor, aspereza e matéria (couro, plástico, pneu, metal) em cada vértice
 - `cabine.py`, `fora.py`, `real_carro.py`: interior, rodas, grade, faróis e a junção do carro em poucas malhas
+  - Os bancos são costurados na malha: gomos, canal da costura, franzido ao lado dela, vincos de uso e o vivo que fecha o couro no tecido. O grão do couro é textura, feita em `materiais.ts`
 - `ao.py`, `real_ao.py`, `motor_ao.py`: sombra de contato calculada uma vez e guardada no vértice, para não custar nada no celular
 - `ferram.py`, `espuma.py`: politriz, lança, extratora, pano e a manta de espuma
 - `loja3.py`: armário, painel de panos, lavadora, baldes, mangueira e a luz da loja; `luz.py` tira o ruído e grava as texturas
@@ -34,4 +35,4 @@ São os roteiros de trabalho como foram usados: Python com `bpy` (Blender 5), nu
 | `public/compartilhar.jpg`      | captura da lavagem com o nome da loja                 |
 | `public/fotos/`                | fotos reais de clientes, vindas do projeto no Lovable |
 
-Se a cena mudar, refaça os quadros: eles aparecem enquanto o 3D carrega e no lugar dele. Cada serviço tem dois, antes (`NN.webp`) e depois (`NN-depois.webp`), com a mesma câmera e sem a ferramenta; `realismo/quadros.cjs` captura os pares numa página de teste que expõe a cena.
+Se a cena mudar, refaça os quadros: eles aparecem enquanto o 3D carrega e no lugar dele. Cada serviço tem dois, antes (`NN.webp`) e depois (`NN-depois.webp`), com a mesma câmera e sem a ferramenta. A câmera anda com velocidade limitada: entre uma captura e outra, passe por uma parada a três ou mais de distância, que aí ela salta; `realismo/quadros.cjs` captura os pares numa página de teste que expõe a cena.
